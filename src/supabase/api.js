@@ -149,154 +149,35 @@ const releaseTradeLock = (userId) => {
 };
 
 export const placeTrade = async ({
-  userId,
-  userName,
   ticker,
   type,
   quantity,
-  price,
+  requestId,
 }) => {
   const cleanQty = Math.max(1, Math.floor(Number(quantity) || 1));
-  const cleanPrice = Number(price);
-  if (!cleanPrice || cleanPrice <= 0) throw new Error('Invalid stock price');
-  const totalValue = cleanQty * cleanPrice;
+  const reqId =
+    requestId ||
+    (typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`);
 
-  await acquireTradeLock(userId);
-  try {
-    // 1. Get Profile directly from DB
-    let { data: profile, error: pErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single();
+  // Atomic PostgreSQL RPC: validation, FOR UPDATE balance/holding locks, price lookup, and logging
+  const { data, error } = await supabase.rpc('execute_trade', {
+    p_ticker: ticker,
+    p_type: type,
+    p_quantity: cleanQty,
+    p_request_id: reqId,
+  });
 
-    if (pErr || !profile) {
-      const newProfile = {
-        id: userId,
-        name: userName || 'Trader',
-        email: '',
-        participant_id: '',
-        cash: 200000.0,
-        role: 'student',
-      };
-      await supabase.from('profiles').upsert(newProfile);
-      profile = newProfile;
-    }
-
-    const currentCash = Number(profile.cash || 0);
-
-    // 2. Validate & Update Cash
-    if (type === 'buy') {
-      if (currentCash < totalValue) {
-        throw new Error(
-          `Insufficient Mudra Coins. Required: 🪙${totalValue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}, Available: 🪙${currentCash.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-        );
-      }
-      const { error: updErr } = await supabase
-        .from('profiles')
-        .update({ cash: currentCash - totalValue, updated_at: new Date().toISOString() })
-        .eq('id', userId);
-      if (updErr) throw updErr;
-    } else {
-      // Sell: check holdings
-      const { data: holding } = await supabase
-        .from('holdings')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('ticker', ticker)
-        .maybeSingle();
-
-      if (!holding || Number(holding.quantity) < cleanQty) {
-        throw new Error(
-          `Insufficient shares to sell. You have ${holding?.quantity || 0} shares, trying to sell ${cleanQty}.`
-        );
-      }
-
-      const { error: updErr } = await supabase
-        .from('profiles')
-        .update({ cash: currentCash + totalValue, updated_at: new Date().toISOString() })
-        .eq('id', userId);
-      if (updErr) throw updErr;
-    }
-
-    // 3. Update Holdings with safe upsert
-    const { data: existingHolding } = await supabase
-      .from('holdings')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('ticker', ticker)
-      .maybeSingle();
-
-    if (type === 'buy') {
-      const prevQty = Number(existingHolding?.quantity || 0);
-      const prevAvg = Number(existingHolding?.avg_price || 0);
-      const newQty = prevQty + cleanQty;
-      const newAvg = (prevAvg * prevQty + totalValue) / newQty;
-
-      const { error: holdErr } = await supabase.from('holdings').upsert(
-        {
-          id: existingHolding?.id || undefined,
-          user_id: userId,
-          ticker,
-          quantity: newQty,
-          avg_price: newAvg,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,ticker' }
-      );
-      if (holdErr) throw holdErr;
-    } else {
-      const prevQty = Number(existingHolding?.quantity || 0);
-      const newQty = Math.max(0, prevQty - cleanQty);
-
-      if (existingHolding) {
-        const { error: holdErr } = await supabase
-          .from('holdings')
-          .update({
-            quantity: newQty,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', existingHolding.id);
-        if (holdErr) throw holdErr;
-      }
-    }
-
-    // 4. Log Trade
-    await supabase.from('trades').insert({
-      user_id: userId,
-      user_name: userName || profile.name || 'Trader',
-      ticker,
-      type,
-      quantity: cleanQty,
-      price: cleanPrice,
-      total_value: totalValue,
-    });
-
-    // 5. Update Stock Pending Volume
-    const { data: stockData } = await supabase
-      .from('stocks')
-      .select('buy_volume, sell_volume')
-      .eq('ticker', ticker)
-      .maybeSingle();
-
-    if (stockData) {
-      const newBuy =
-        type === 'buy'
-          ? Number(stockData.buy_volume || 0) + totalValue
-          : Number(stockData.buy_volume || 0);
-      const newSell =
-        type === 'sell'
-          ? Number(stockData.sell_volume || 0) + totalValue
-          : Number(stockData.sell_volume || 0);
-
-      await supabase
-        .from('stocks')
-        .update({ buy_volume: newBuy, sell_volume: newSell })
-        .eq('ticker', ticker);
-    }
-  } finally {
-    releaseTradeLock(userId);
+  if (error) {
+    throw new Error(error.message || 'Trade execution failed on server.');
   }
+
+  if (!data || data.success === false) {
+    throw new Error(data?.error || 'Trade rejected by server.');
+  }
+
+  return data;
 };
 
 // ─── ADMIN FUND MANAGEMENT ────────────────────────────────────────────────────
@@ -435,118 +316,20 @@ export const isTesterParticipant = (participantId, name = '', email = '') => {
 
 // ─── LEADERBOARD ─────────────────────────────────────────────────────────────
 export const getLeaderboard = async () => {
-  // Fetch all profiles, stocks, holdings, savings, commodities, mutual funds
-  const [
-    profilesRes,
-    stocksRes,
-    holdingsRes,
-    savingsRes,
-    commoditiesRes,
-    comHoldingsRes,
-    mfRes,
-    mfHoldingsRes,
-  ] = await Promise.all([
-    supabase.from('profiles').select('*'),
-    supabase.from('stocks').select('ticker, current_price'),
-    supabase.from('holdings').select('*').gt('quantity', 0),
-    supabase.from('savings').select('*').in('status', ['active', 'matured']),
-    supabase.from('commodities').select('symbol, current_price'),
-    supabase.from('commodity_holdings').select('*').gt('quantity', 0),
-    supabase.from('mutual_funds').select('id, nav'),
-    supabase.from('mf_holdings').select('*').gt('units', 0),
-  ]);
-
-  const allProfiles = profilesRes.data || [];
-  const stocks = stocksRes.data || [];
-  const holdings = holdingsRes.data || [];
-  const savings = savingsRes.data || [];
-  const commodities = commoditiesRes.data || [];
-  const comHoldings = comHoldingsRes.data || [];
-  const mutualFunds = mfRes.data || [];
-  const mfHoldings = mfHoldingsRes.data || [];
-
-  const stockPriceMap = {};
-  stocks.forEach((s) => {
-    stockPriceMap[s.ticker] = Number(s.current_price);
-  });
-
-  const comPriceMap = {};
-  commodities.forEach((c) => {
-    comPriceMap[c.symbol] = Number(c.current_price);
-  });
-
-  const mfNavMap = {};
-  mutualFunds.forEach((m) => {
-    mfNavMap[m.id] = Number(m.nav);
-  });
-
-  // Calculate user-level totals
-  const stockHoldingsByUser = {};
-  holdings.forEach((h) => {
-    const val = (stockPriceMap[h.ticker] || 0) * Number(h.quantity);
-    stockHoldingsByUser[h.user_id] = (stockHoldingsByUser[h.user_id] || 0) + val;
-  });
-
-  const savingsByUser = {};
-  savings.forEach((s) => {
-    savingsByUser[s.user_id] = (savingsByUser[s.user_id] || 0) + Number(s.amount);
-  });
-
-  const comByUser = {};
-  comHoldings.forEach((ch) => {
-    const val = (comPriceMap[ch.symbol] || 0) * Number(ch.quantity);
-    comByUser[ch.user_id] = (comByUser[ch.user_id] || 0) + val;
-  });
-
-  const mfByUser = {};
-  mfHoldings.forEach((mh) => {
-    const val = (mfNavMap[mh.fund_id] || 0) * Number(mh.units);
-    mfByUser[mh.user_id] = (mfByUser[mh.user_id] || 0) + val;
-  });
-
-  const board = allProfiles.map((p) => {
-    const cash = Number(p.cash || 0);
-    const sVal = stockHoldingsByUser[p.id] || 0;
-    const savVal = savingsByUser[p.id] || 0;
-    const cVal = comByUser[p.id] || 0;
-    const mVal = mfByUser[p.id] || 0;
-    const otherAssets = savVal + cVal + mVal;
-    const total = cash + sVal + otherAssets;
-
-    const isOfficial = isOfficialParticipant(p.participant_id, p.name, p.email);
-    const isTester = isTesterParticipant(p.participant_id, p.name, p.email);
-    const isAdmin = p.role === 'admin';
-    const userType = isAdmin ? 'admin' : isTester ? 'tester' : isOfficial ? 'participant' : 'other';
-
-    return {
-      uid: p.id,
-      name: p.name,
-      email: p.email,
-      participantId: p.participant_id,
-      role: p.role,
-      userType,
-      isOfficial,
-      isTester,
-      isAdmin,
-      cash,
-      holdingsValue: sVal,
-      savingsValue: savVal,
-      commoditiesValue: cVal,
-      mutualFundsValue: mVal,
-      otherAssetsValue: otherAssets,
-      totalValue: total,
-    };
-  });
-
-  board.sort((a, b) => b.totalValue - a.totalValue);
-
-  // Compute overall rank and dedicated official participant rank
-  let officialCounter = 1;
-  return board.map((item, idx) => {
-    const rank = idx + 1;
-    const officialRank = item.isOfficial ? officialCounter++ : null;
-    return { ...item, rank, officialRank };
-  });
+  const { data, error } = await supabase.rpc('get_public_leaderboard');
+  if (error || !data) {
+    console.error('Leaderboard RPC error:', error);
+    return [];
+  }
+  return data.map((item) => ({
+    uid: item.participant_id,
+    name: item.name,
+    participantId: item.participant_id,
+    totalValue: Number(item.net_worth || 0),
+    rank: Number(item.rank || 1),
+    officialRank: Number(item.rank || 1),
+    isOfficial: true,
+  }));
 };
 
 // ─── USER PROFILE & ADMIN INSPECTION APIS ────────────────────────────────────
@@ -765,27 +548,13 @@ export const getUserDetailedPortfolio = async (userId) => {
 
 export const subscribeLeaderboard = (callback) => {
   getLeaderboard().then(callback);
-
-  let debounceTimer = null;
-  const scheduleUpdate = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      getLeaderboard().then(callback);
-    }, 450);
-  };
-
-  const channel = supabase
-    .channel(`leaderboard-realtime-${randId()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'trades' }, scheduleUpdate)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'stocks' }, scheduleUpdate)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'savings' }, scheduleUpdate)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'commodities' }, scheduleUpdate)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'mutual_funds' }, scheduleUpdate)
-    .subscribe();
+  // Polling every 10s as mandated by Phase 1 scope (saves egress quota, eliminates multi-table joins)
+  const interval = setInterval(() => {
+    getLeaderboard().then(callback);
+  }, 10000);
 
   return () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    supabase.removeChannel(channel);
+    clearInterval(interval);
   };
 };
 

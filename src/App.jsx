@@ -11,12 +11,11 @@ import PortfolioPage from './pages/PortfolioPage';
 import LeaderboardPage from './pages/LeaderboardPage';
 import NewsPage from './pages/NewsPage';
 import AdminPage from './pages/AdminPage';
-import FinancePage from './pages/FinancePage';
-import ShopPage from './pages/ShopPage';
+// Finance & Shop hidden for Phase 1 tournament scope
 import { runAutonomousCycleIfNeeded } from './engine/priceEngine';
 import { checkAutonomousNewsDropIfNeeded } from './engine/newsEngine';
 import { checkAndExecuteLimitOrders } from './engine/limitOrderEngine';
-import { sweepAllMaturedSavings, getAllStocks } from './supabase/api';
+import { getAllStocks } from './supabase/api';
 import NameSetupModal from './components/NameSetupModal';
 
 const ProtectedRoute = ({ children }) => {
@@ -37,11 +36,10 @@ const AppRoutes = () => {
   const { user, userData } = useAuth();
 
   useEffect(() => {
-    // Market, News, Savings & Limit Orders: Autonomous background heartbeat every 20s
+    // Market, News & Limit Orders: Autonomous background heartbeat every 20s
     const runHeartbeat = async () => {
       runAutonomousCycleIfNeeded();
       checkAutonomousNewsDropIfNeeded();
-      sweepAllMaturedSavings();
 
       const currentUserId = user?.id || user?.uid;
       if (currentUserId) {
@@ -68,8 +66,8 @@ const AppRoutes = () => {
         <Route path="/news" element={<NewsPage />} />
         <Route path="/market" element={<ProtectedRoute><MarketPage /></ProtectedRoute>} />
         <Route path="/company/:ticker" element={<ProtectedRoute><CompanyPage /></ProtectedRoute>} />
-        <Route path="/finance" element={<ProtectedRoute><FinancePage /></ProtectedRoute>} />
-        <Route path="/shop" element={<ProtectedRoute><ShopPage /></ProtectedRoute>} />
+        <Route path="/finance" element={<Navigate to="/market" replace />} />
+        <Route path="/shop" element={<Navigate to="/market" replace />} />
         <Route path="/portfolio" element={<ProtectedRoute><PortfolioPage /></ProtectedRoute>} />
         <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
         <Route path="*" element={<Navigate to="/" />} />

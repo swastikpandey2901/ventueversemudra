@@ -44,14 +44,6 @@ const Navbar = () => {
         {user && (
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
             <Link to="/market" className="text-mudra-muted hover:text-white transition-colors">Market</Link>
-            <Link to="/finance" className="text-mudra-muted hover:text-white transition-colors flex items-center gap-1">
-              <span>Finance</span>
-              <span className="text-[10px] bg-mudra-accent/20 text-mudra-accent px-1.5 py-0.2 rounded font-bold">NEW</span>
-            </Link>
-            <Link to="/shop" className="text-mudra-muted hover:text-white transition-colors flex items-center gap-1">
-              <span>Shop</span>
-              <span className="text-[10px] bg-amber-500/20 text-mudra-gold px-1.5 py-0.2 rounded font-bold">PERKS</span>
-            </Link>
             <Link to="/portfolio" className="text-mudra-muted hover:text-white transition-colors">Portfolio</Link>
             <Link to="/leaderboard" className="text-mudra-muted hover:text-white transition-colors">Leaderboard</Link>
             <Link to="/news" className="text-mudra-muted hover:text-white transition-colors">News</Link>
@@ -109,22 +101,6 @@ const Navbar = () => {
               className="px-3 py-2 rounded-lg bg-mudra-bg/60 text-white hover:bg-mudra-bg"
             >
               📊 Market Watch
-            </Link>
-            <Link
-              to="/finance"
-              onClick={closeMenu}
-              className="px-3 py-2 rounded-lg bg-mudra-bg/60 text-white hover:bg-mudra-bg flex items-center justify-between"
-            >
-              <span>🏦 Finance Hub (Savings, Gold, Funds)</span>
-              <span className="text-[10px] bg-mudra-accent/20 text-mudra-accent px-1.5 py-0.5 rounded font-bold">NEW</span>
-            </Link>
-            <Link
-              to="/shop"
-              onClick={closeMenu}
-              className="px-3 py-2 rounded-lg bg-mudra-bg/60 text-white hover:bg-mudra-bg flex items-center justify-between"
-            >
-              <span>🛍️ Mudra Rewards Shop</span>
-              <span className="text-[10px] bg-amber-500/20 text-mudra-gold px-1.5 py-0.5 rounded font-bold">PERKS</span>
             </Link>
             <Link
               to="/portfolio"

@@ -107,15 +107,17 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
 
     try {
       const currentUserId = user?.id || user?.uid;
-      if (!currentUserId) throw new Error('User not logged in');
+      if (!currentUserId) throw new Error('User not logged in. Please sign in to trade.');
 
-      await placeTrade({
-        userId: currentUserId,
-        userName: userData?.name || 'Trader',
+      const requestId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      const tradeResult = await placeTrade({
         ticker: stock.ticker,
         type,
         quantity: cleanQty,
-        price: stock.currentPrice,
+        requestId,
       });
 
       // Save or update active limits if enabled
@@ -124,19 +126,21 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
           stopLoss: stopLossPrice,
           takeProfit: takeProfitPrice,
           quantity: type === 'buy' ? holdingQty + cleanQty : Math.max(0, holdingQty - cleanQty),
-          entryPrice: stock.currentPrice,
+          entryPrice: tradeResult?.price || stock.currentPrice,
         });
       }
 
+      const execPrice = tradeResult?.price || stock.currentPrice;
       setSuccess(
-        `${type === 'buy' ? '✅ Successfully Bought' : '✅ Successfully Sold'} ${cleanQty} share${cleanQty > 1 ? 's' : ''} of ${stock.ticker} @ 🪙${stock.currentPrice.toLocaleString('en-IN')}`
+        `${type === 'buy' ? '✅ Successfully Bought' : '✅ Successfully Sold'} ${cleanQty} share${cleanQty > 1 ? 's' : ''} of ${stock.ticker} @ 🪙${Number(execPrice).toLocaleString('en-IN')}`
       );
       await refreshUserData();
       // Update local holding
-      setHoldingQty((prev) => (type === 'buy' ? prev + cleanQty : Math.max(0, prev - cleanQty)));
+      setHoldingQty(tradeResult?.holding_quantity !== undefined ? tradeResult.holding_quantity : (type === 'buy' ? holdingQty + cleanQty : Math.max(0, holdingQty - cleanQty)));
       setTimeout(onClose, 1200);
     } catch (err) {
       setError(err.message || 'Trade execution failed.');
+    } finally {
       isSubmittingRef.current = false;
       setLoading(false);
     }
