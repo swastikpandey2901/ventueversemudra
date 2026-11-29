@@ -4,30 +4,106 @@ const randId = () => Math.random().toString(36).substring(2, 7);
 
 // ─── STOCKS ───────────────────────────────────────────────────────────────────
 let cachedStocks = [];
+const historyCache = new Map();
 
 export const getCachedStocks = () => cachedStocks;
 
-export const getStock = async (ticker) => {
+// On-demand fetch for a single stock's full candlestick history (cached for 30s)
+export const getStockPriceHistory = async (ticker) => {
+  if (!ticker) return [];
+  const hit = historyCache.get(ticker);
+  if (hit && Date.now() - hit.timestamp < 30000) {
+    return hit.data;
+  }
+
   const { data, error } = await supabase
     .from('stocks')
-    .select('*')
+    .select('price_history')
     .eq('ticker', ticker)
     .single();
 
-  if (error) return null;
-  return normalizeStock(data);
+  if (error || !data) return hit?.data || [];
+  const history = Array.isArray(data.price_history) ? data.price_history : [];
+  historyCache.set(ticker, { data: history, timestamp: Date.now() });
+  return history;
+};
+
+export const getStock = async (ticker) => {
+  // Query metadata without heavy price_history
+  const { data: s, error } = await supabase
+    .from('stocks')
+    .select('ticker, name, short_name, sector, category, start_price, liquidity_factor, current_price, previous_price, buy_volume, sell_volume, updated_at')
+    .eq('ticker', ticker)
+    .single();
+
+  if (error || !s) return null;
+
+  // Attempt to read latest light price row
+  const { data: p } = await supabase
+    .from('stock_prices')
+    .select('current_price, previous_price, sparkline, updated_at')
+    .eq('ticker', ticker)
+    .single();
+
+  return {
+    ticker: s.ticker,
+    name: s.name,
+    shortName: s.short_name,
+    sector: s.sector,
+    category: s.category,
+    startPrice: Number(s.start_price),
+    currentPrice: Number(p?.current_price ?? s.current_price ?? 0),
+    previousPrice: Number(p?.previous_price ?? s.previous_price ?? 0),
+    liquidityFactor: Number(s.liquidity_factor || 300000),
+    priceHistory: Array.isArray(p?.sparkline) ? p.sparkline : [],
+    buyVolume: Number(s.buy_volume || 0),
+    sellVolume: Number(s.sell_volume || 0),
+    updatedAt: p?.updated_at || s.updated_at,
+  };
 };
 
 export const getAllStocks = async () => {
-  const { data, error } = await supabase.from('stocks').select('*');
-  if (error) return cachedStocks.length > 0 ? cachedStocks : [];
-  const normalized = data.map(normalizeStock);
+  // Ultra-light metadata query without heavy 200-candle price_history
+  const { data: rawStocks, error: errStocks } = await supabase
+    .from('stocks')
+    .select('ticker, name, short_name, sector, category, start_price, liquidity_factor, current_price, previous_price, buy_volume, sell_volume, updated_at');
+
+  if (errStocks || !rawStocks) return cachedStocks.length > 0 ? cachedStocks : [];
+
+  // Fetch light stock_prices if table exists
+  const { data: priceData } = await supabase
+    .from('stock_prices')
+    .select('ticker, current_price, previous_price, sparkline, updated_at');
+
+  const priceMap = {};
+  if (Array.isArray(priceData)) {
+    priceData.forEach((p) => { priceMap[p.ticker] = p; });
+  }
+
+  const normalized = rawStocks.map((s) => {
+    const p = priceMap[s.ticker];
+    return {
+      ticker: s.ticker,
+      name: s.name,
+      shortName: s.short_name,
+      sector: s.sector,
+      category: s.category,
+      startPrice: Number(s.start_price),
+      currentPrice: Number(p?.current_price ?? s.current_price ?? 0),
+      previousPrice: Number(p?.previous_price ?? s.previous_price ?? 0),
+      liquidityFactor: Number(s.liquidity_factor || 300000),
+      priceHistory: Array.isArray(p?.sparkline) ? p.sparkline : [],
+      buyVolume: Number(s.buy_volume || 0),
+      sellVolume: Number(s.sell_volume || 0),
+      updatedAt: p?.updated_at || s.updated_at,
+    };
+  });
+
   cachedStocks = normalized;
   return normalized;
 };
 
 export const subscribeStocks = (callback) => {
-  // If we already have cached stocks, invoke immediately to prevent blank screen flash on page switch
   if (cachedStocks.length > 0) {
     try {
       callback(cachedStocks);
@@ -37,36 +113,113 @@ export const subscribeStocks = (callback) => {
   }
 
   getAllStocks().then((fresh) => {
-    if (fresh && fresh.length > 0) {
-      callback(fresh);
-    }
+    if (fresh && fresh.length > 0) callback(fresh);
   });
 
-  let debounceTimer = null;
+  // Fallback polling (every 10s if socket drops; pauses when tab hidden)
+  let pollInterval = null;
+  const startFallbackPolling = () => {
+    if (pollInterval) return;
+    pollInterval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const { data } = await supabase.from('stock_prices').select('ticker, current_price, previous_price, sparkline, updated_at');
+      if (Array.isArray(data) && data.length > 0) {
+        const pMap = {};
+        data.forEach(p => { pMap[p.ticker] = p; });
+        cachedStocks = cachedStocks.map(s => {
+          const p = pMap[s.ticker];
+          return p ? {
+            ...s,
+            currentPrice: Number(p.current_price),
+            previousPrice: Number(p.previous_price),
+            priceHistory: Array.isArray(p.sparkline) ? p.sparkline : s.priceHistory,
+            updatedAt: p.updated_at,
+          } : s;
+        });
+        callback([...cachedStocks]);
+      }
+    }, 10000);
+  };
+
+  const stopFallbackPolling = () => {
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+  };
+
+  // Realtime subscription: ONLY listens to ultra-light stock_prices table (~180 bytes per row)
   const channel = supabase
-    .channel(`stocks-realtime-${randId()}`)
+    .channel(`prices-realtime-${randId()}`)
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'stocks' },
-      () => {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          getAllStocks().then((fresh) => {
-            if (fresh && fresh.length > 0) callback(fresh);
+      { event: '*', schema: 'public', table: 'stock_prices' },
+      (payload) => {
+        if (payload.new) {
+          const item = payload.new;
+          cachedStocks = cachedStocks.map((s) => {
+            if (s.ticker === item.ticker) {
+              return {
+                ...s,
+                currentPrice: Number(item.current_price),
+                previousPrice: Number(item.previous_price),
+                priceHistory: Array.isArray(item.sparkline) ? item.sparkline : s.priceHistory,
+                updatedAt: item.updated_at,
+              };
+            }
+            return s;
           });
-        }, 300);
+          callback([...cachedStocks]);
+        }
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        stopFallbackPolling();
+      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+        startFallbackPolling();
+      }
+    });
+
+  // Re-fetch light prices on tab focus
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      supabase.from('stock_prices').select('ticker, current_price, previous_price, sparkline, updated_at').then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0) {
+          const pMap = {};
+          data.forEach(p => { pMap[p.ticker] = p; });
+          cachedStocks = cachedStocks.map(s => {
+            const p = pMap[s.ticker];
+            return p ? {
+              ...s,
+              currentPrice: Number(p.current_price),
+              previousPrice: Number(p.previous_price),
+              priceHistory: Array.isArray(p.sparkline) ? p.sparkline : s.priceHistory,
+              updatedAt: p.updated_at,
+            } : s;
+          });
+          callback([...cachedStocks]);
+        }
+      });
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
 
   return () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
+    stopFallbackPolling();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
     supabase.removeChannel(channel);
   };
 };
 
 export const subscribeStock = (ticker, callback) => {
-  let cachedStock = null;
+  let cachedStock = cachedStocks.find(s => s.ticker === ticker) || null;
+  if (cachedStock) callback(cachedStock);
 
   getStock(ticker).then((data) => {
     if (data) {
@@ -76,35 +229,27 @@ export const subscribeStock = (ticker, callback) => {
   });
 
   const channel = supabase
-    .channel(`stock-${ticker}-${randId()}`)
+    .channel(`price-${ticker}-${randId()}`)
     .on(
       'postgres_changes',
       {
         event: '*',
         schema: 'public',
-        table: 'stocks',
+        table: 'stock_prices',
         filter: `ticker=eq.${ticker}`,
       },
       (payload) => {
         if (payload.new) {
-          const normalized = normalizeStock(payload.new);
-          // If the payload from realtime does not include price_history (due to partial update or TOAST),
-          // preserve the existing cached priceHistory
-          if (!normalized.priceHistory || normalized.priceHistory.length === 0) {
-            if (cachedStock?.priceHistory?.length > 0) {
-              normalized.priceHistory = cachedStock.priceHistory;
-            } else {
-              // Re-fetch full stock to restore complete price history
-              getStock(ticker).then((fresh) => {
-                if (fresh) {
-                  cachedStock = fresh;
-                  callback(fresh);
-                }
-              });
-            }
-          }
-          cachedStock = normalized;
-          callback(normalized);
+          const item = payload.new;
+          cachedStock = {
+            ...(cachedStock || {}),
+            ticker: item.ticker,
+            currentPrice: Number(item.current_price),
+            previousPrice: Number(item.previous_price),
+            priceHistory: Array.isArray(item.sparkline) ? item.sparkline : (cachedStock?.priceHistory || []),
+            updatedAt: item.updated_at,
+          };
+          callback(cachedStock);
         }
       }
     )
@@ -114,24 +259,6 @@ export const subscribeStock = (ticker, callback) => {
     supabase.removeChannel(channel);
   };
 };
-
-const normalizeStock = (s) => ({
-  ticker: s.ticker,
-  name: s.name,
-  shortName: s.short_name,
-  sector: s.sector,
-  category: s.category,
-  startPrice: Number(s.start_price),
-  currentPrice: Number(s.current_price),
-  previousPrice: Number(s.previous_price),
-  liquidityFactor: Number(s.liquidity_factor || 300000),
-  priceHistory: Array.isArray(s.price_history) ? s.price_history : [],
-  pendingShock: s.pending_shock !== null ? Number(s.pending_shock) : null,
-  pendingShockAt: s.pending_shock_at,
-  buyVolume: Number(s.buy_volume || 0),
-  sellVolume: Number(s.sell_volume || 0),
-  updatedAt: s.updated_at,
-});
 
 // ─── TRADES ───────────────────────────────────────────────────────────────────
 const tradeMutexQueue = new Map();
@@ -386,9 +513,13 @@ export const getUserDetailedPortfolio = async (userId) => {
     mfHoldingsRes,
     tradesRes,
   ] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', userId).single(),
-    supabase.from('holdings').select('*').eq('user_id', userId).gt('quantity', 0),
-    supabase.from('stocks').select('*'),
+    supabase.from('profiles').select('id, name, email, participant_id, role, cash, created_at').eq('id', userId).single(),
+    supabase.from('holdings').select('id, ticker, quantity, avg_price').eq('user_id', userId).gt('quantity', 0),
+    (async () => {
+      const p = await supabase.from('stock_prices').select('ticker, current_price');
+      if (p.data && p.data.length > 0) return p;
+      return supabase.from('stocks').select('ticker, current_price');
+    })(),
     supabase.from('savings').select('*').eq('user_id', userId),
     supabase.from('commodities').select('*'),
     supabase.from('commodity_holdings').select('*').eq('user_id', userId).gt('quantity', 0),
@@ -535,13 +666,28 @@ export const getUserDetailedPortfolio = async (userId) => {
 
 export const subscribeLeaderboard = (callback) => {
   getLeaderboard().then(callback);
-  // Polling every 10s as mandated by Phase 1 scope (saves egress quota, eliminates multi-table joins)
+
+  // Poll every 25s, pausing when tab is hidden (saves bandwidth)
   const interval = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     getLeaderboard().then(callback);
-  }, 10000);
+  }, 25000);
+
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      getLeaderboard().then(callback);
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
 
   return () => {
     clearInterval(interval);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
   };
 };
 

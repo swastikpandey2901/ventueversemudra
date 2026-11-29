@@ -5,7 +5,9 @@ const MiniChart = ({ data, isUp }) => {
     return <div className="w-full h-full flex items-center justify-center text-mudra-muted text-xs">No data</div>;
   }
 
-  const chartData = data.slice(-30).map(d => ({ price: d.price }));
+  const chartData = data.slice(-30).map(d => ({
+    price: typeof d === 'number' ? d : Number(d.price || 0),
+  }));
   const color = isUp ? '#10b981' : '#ef4444';
 
   return (

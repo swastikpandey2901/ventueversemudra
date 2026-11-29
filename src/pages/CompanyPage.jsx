@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { subscribeStock, getUserTradesForTicker } from '../supabase/api';
+import { subscribeStock, getUserTradesForTicker, getStockPriceHistory } from '../supabase/api';
 import { getCompany } from '../data/companies';
 import StockChart from '../components/StockChart';
 import TradeModal from '../components/TradeModal';
@@ -18,13 +18,24 @@ const CompanyPage = () => {
 
   useEffect(() => {
     if (!ticker) return;
+
+    // Load full candle history on-demand for THIS ticker only (cached for 30s)
+    getStockPriceHistory(ticker).then((history) => {
+      if (history && history.length > 0) {
+        setStock((prev) => ({
+          ...(prev || {}),
+          priceHistory: history,
+        }));
+      }
+    });
+
     const unsub = subscribeStock(ticker, (incoming) => {
       setStock((prev) => {
         if (!prev) return incoming;
         const priceHistory =
-          Array.isArray(incoming.priceHistory) && incoming.priceHistory.length > 0
-            ? incoming.priceHistory
-            : prev.priceHistory || [];
+          Array.isArray(prev.priceHistory) && prev.priceHistory.length > 0
+            ? prev.priceHistory
+            : incoming.priceHistory || [];
         return {
           ...prev,
           ...incoming,
