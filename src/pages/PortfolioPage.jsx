@@ -104,34 +104,21 @@ const PortfolioPage = () => {
     };
     fetchLiveUser();
 
-    const channel = supabase
-      .channel(`profile-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'profiles',
-          filter: `id=eq.${userId}`,
-        },
-        (payload) => {
-          if (payload.new) setLiveUserData(payload.new);
-        }
-      )
-      .subscribe();
+    // Re-sync user balance on tab focus without persistent WebSocket channel
+    const handleFocus = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        fetchLiveUser();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
 
     return () => {
       clearInterval(matureInterval);
+      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('mudra-limits-updated', onLimitsUpdated);
       window.removeEventListener('mudra-limits-executed', onLimitsUpdated);
       unsub1?.();
-      unsub2?.();
-      unsub3?.();
-      unsub4?.();
-      unsub5?.();
-      unsub6?.();
       unsub7?.();
-      supabase.removeChannel(channel);
     };
   }, [userId]);
 

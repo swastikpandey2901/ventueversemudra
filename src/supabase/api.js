@@ -28,6 +28,22 @@ export const getStockPriceHistory = async (ticker) => {
   return history;
 };
 
+// Applies single-row market snapshot object ({ ticker -> { p, prev, s } }) to cachedStocks
+const applySnapshotPrices = (snapshotPrices) => {
+  if (!snapshotPrices || typeof snapshotPrices !== 'object') return cachedStocks;
+  cachedStocks = cachedStocks.map((s) => {
+    const p = snapshotPrices[s.ticker];
+    if (!p) return s;
+    return {
+      ...s,
+      currentPrice: Number(p.p ?? s.currentPrice),
+      previousPrice: Number(p.prev ?? s.previousPrice),
+      priceHistory: Array.isArray(p.s) ? p.s : s.priceHistory,
+    };
+  });
+  return cachedStocks;
+};
+
 export const getStock = async (ticker) => {
   // Query metadata without heavy price_history
   const { data: s, error } = await supabase
@@ -38,12 +54,14 @@ export const getStock = async (ticker) => {
 
   if (error || !s) return null;
 
-  // Attempt to read latest light price row
-  const { data: p } = await supabase
-    .from('stock_prices')
-    .select('current_price, previous_price, sparkline, updated_at')
-    .eq('ticker', ticker)
+  // Attempt to read latest market snapshot
+  const { data: snapshot } = await supabase
+    .from('market_snapshot')
+    .select('prices')
+    .eq('id', 1)
     .single();
+
+  const p = snapshot?.prices?.[ticker];
 
   return {
     ticker: s.ticker,
@@ -52,13 +70,13 @@ export const getStock = async (ticker) => {
     sector: s.sector,
     category: s.category,
     startPrice: Number(s.start_price),
-    currentPrice: Number(p?.current_price ?? s.current_price ?? 0),
-    previousPrice: Number(p?.previous_price ?? s.previous_price ?? 0),
+    currentPrice: Number(p?.p ?? s.current_price ?? 0),
+    previousPrice: Number(p?.prev ?? s.previous_price ?? 0),
     liquidityFactor: Number(s.liquidity_factor || 300000),
-    priceHistory: Array.isArray(p?.sparkline) ? p.sparkline : [],
+    priceHistory: Array.isArray(p?.s) ? p.s : [],
     buyVolume: Number(s.buy_volume || 0),
     sellVolume: Number(s.sell_volume || 0),
-    updatedAt: p?.updated_at || s.updated_at,
+    updatedAt: s.updated_at,
   };
 };
 
@@ -70,18 +88,17 @@ export const getAllStocks = async () => {
 
   if (errStocks || !rawStocks) return cachedStocks.length > 0 ? cachedStocks : [];
 
-  // Fetch light stock_prices if table exists
-  const { data: priceData } = await supabase
-    .from('stock_prices')
-    .select('ticker, current_price, previous_price, sparkline, updated_at');
+  // Fetch single-row market snapshot (id = 1)
+  const { data: snapshot } = await supabase
+    .from('market_snapshot')
+    .select('prices, updated_at')
+    .eq('id', 1)
+    .single();
 
-  const priceMap = {};
-  if (Array.isArray(priceData)) {
-    priceData.forEach((p) => { priceMap[p.ticker] = p; });
-  }
+  const prices = snapshot?.prices || {};
 
-  const normalized = rawStocks.map((s) => {
-    const p = priceMap[s.ticker];
+  cachedStocks = rawStocks.map((s) => {
+    const p = prices[s.ticker];
     return {
       ticker: s.ticker,
       name: s.name,
@@ -89,18 +106,17 @@ export const getAllStocks = async () => {
       sector: s.sector,
       category: s.category,
       startPrice: Number(s.start_price),
-      currentPrice: Number(p?.current_price ?? s.current_price ?? 0),
-      previousPrice: Number(p?.previous_price ?? s.previous_price ?? 0),
+      currentPrice: Number(p?.p ?? s.current_price ?? 0),
+      previousPrice: Number(p?.prev ?? s.previous_price ?? 0),
       liquidityFactor: Number(s.liquidity_factor || 300000),
-      priceHistory: Array.isArray(p?.sparkline) ? p.sparkline : [],
+      priceHistory: Array.isArray(p?.s) ? p.s : [],
       buyVolume: Number(s.buy_volume || 0),
       sellVolume: Number(s.sell_volume || 0),
-      updatedAt: p?.updated_at || s.updated_at,
+      updatedAt: snapshot?.updated_at || s.updated_at,
     };
   });
 
-  cachedStocks = normalized;
-  return normalized;
+  return cachedStocks;
 };
 
 export const subscribeStocks = (callback) => {
@@ -122,21 +138,10 @@ export const subscribeStocks = (callback) => {
     if (pollInterval) return;
     pollInterval = setInterval(async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      const { data } = await supabase.from('stock_prices').select('ticker, current_price, previous_price, sparkline, updated_at');
-      if (Array.isArray(data) && data.length > 0) {
-        const pMap = {};
-        data.forEach(p => { pMap[p.ticker] = p; });
-        cachedStocks = cachedStocks.map(s => {
-          const p = pMap[s.ticker];
-          return p ? {
-            ...s,
-            currentPrice: Number(p.current_price),
-            previousPrice: Number(p.previous_price),
-            priceHistory: Array.isArray(p.sparkline) ? p.sparkline : s.priceHistory,
-            updatedAt: p.updated_at,
-          } : s;
-        });
-        callback([...cachedStocks]);
+      const { data } = await supabase.from('market_snapshot').select('prices').eq('id', 1).single();
+      if (data?.prices) {
+        const updated = applySnapshotPrices(data.prices);
+        callback([...updated]);
       }
     }, 10000);
   };
@@ -148,28 +153,16 @@ export const subscribeStocks = (callback) => {
     }
   };
 
-  // Realtime subscription: ONLY listens to ultra-light stock_prices table (~180 bytes per row)
+  // Realtime subscription: ONLY listens to single-row market_snapshot table (EXACTLY 1 message per tick!)
   const channel = supabase
-    .channel(`prices-realtime-${randId()}`)
+    .channel(`snapshot-realtime-${randId()}`)
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'stock_prices' },
+      { event: '*', schema: 'public', table: 'market_snapshot', filter: 'id=eq.1' },
       (payload) => {
-        if (payload.new) {
-          const item = payload.new;
-          cachedStocks = cachedStocks.map((s) => {
-            if (s.ticker === item.ticker) {
-              return {
-                ...s,
-                currentPrice: Number(item.current_price),
-                previousPrice: Number(item.previous_price),
-                priceHistory: Array.isArray(item.sparkline) ? item.sparkline : s.priceHistory,
-                updatedAt: item.updated_at,
-              };
-            }
-            return s;
-          });
-          callback([...cachedStocks]);
+        if (payload.new?.prices) {
+          const updated = applySnapshotPrices(payload.new.prices);
+          callback([...updated]);
         }
       }
     )
@@ -181,24 +174,13 @@ export const subscribeStocks = (callback) => {
       }
     });
 
-  // Re-fetch light prices on tab focus
+  // Re-fetch snapshot on tab focus if document was hidden
   const handleVisibility = () => {
     if (typeof document !== 'undefined' && !document.hidden) {
-      supabase.from('stock_prices').select('ticker, current_price, previous_price, sparkline, updated_at').then(({ data }) => {
-        if (Array.isArray(data) && data.length > 0) {
-          const pMap = {};
-          data.forEach(p => { pMap[p.ticker] = p; });
-          cachedStocks = cachedStocks.map(s => {
-            const p = pMap[s.ticker];
-            return p ? {
-              ...s,
-              currentPrice: Number(p.current_price),
-              previousPrice: Number(p.previous_price),
-              priceHistory: Array.isArray(p.sparkline) ? p.sparkline : s.priceHistory,
-              updatedAt: p.updated_at,
-            } : s;
-          });
-          callback([...cachedStocks]);
+      supabase.from('market_snapshot').select('prices').eq('id', 1).single().then(({ data }) => {
+        if (data?.prices) {
+          const updated = applySnapshotPrices(data.prices);
+          callback([...updated]);
         }
       });
     }
@@ -229,25 +211,24 @@ export const subscribeStock = (ticker, callback) => {
   });
 
   const channel = supabase
-    .channel(`price-${ticker}-${randId()}`)
+    .channel(`snapshot-single-${ticker}-${randId()}`)
     .on(
       'postgres_changes',
       {
         event: '*',
         schema: 'public',
-        table: 'stock_prices',
-        filter: `ticker=eq.${ticker}`,
+        table: 'market_snapshot',
+        filter: 'id=eq.1',
       },
       (payload) => {
-        if (payload.new) {
-          const item = payload.new;
+        const p = payload.new?.prices?.[ticker];
+        if (p) {
           cachedStock = {
             ...(cachedStock || {}),
-            ticker: item.ticker,
-            currentPrice: Number(item.current_price),
-            previousPrice: Number(item.previous_price),
-            priceHistory: Array.isArray(item.sparkline) ? item.sparkline : (cachedStock?.priceHistory || []),
-            updatedAt: item.updated_at,
+            ticker,
+            currentPrice: Number(p.p),
+            previousPrice: Number(p.prev),
+            priceHistory: Array.isArray(p.s) ? p.s : (cachedStock?.priceHistory || []),
           };
           callback(cachedStock);
         }
@@ -357,24 +338,20 @@ export const getUserHoldings = async (userId) => {
 export const subscribeHoldings = (userId, callback) => {
   getUserHoldings(userId).then(callback);
 
-  const channel = supabase
-    .channel(`holdings-${userId}-${randId()}`)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'holdings',
-        filter: `user_id=eq.${userId}`,
-      },
-      () => {
-        getUserHoldings(userId).then(callback);
-      }
-    )
-    .subscribe();
+  const handleRefresh = () => {
+    getUserHoldings(userId).then(callback);
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('mudra-trade-executed', handleRefresh);
+    window.addEventListener('focus', handleRefresh);
+  }
 
   return () => {
-    supabase.removeChannel(channel);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('mudra-trade-executed', handleRefresh);
+      window.removeEventListener('focus', handleRefresh);
+    }
   };
 };
 
@@ -852,30 +829,39 @@ export const subscribeRecentTrades = (callback) => {
 
   fetchTrades();
 
-  const channel = supabase
-    .channel(`trades-realtime-${randId()}`)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'trades' },
-      () => {
-        fetchTrades();
-      }
-    )
-    .subscribe();
+  const handleRefresh = () => {
+    fetchTrades();
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('mudra-trade-executed', handleRefresh);
+    window.addEventListener('focus', handleRefresh);
+  }
 
   return () => {
-    supabase.removeChannel(channel);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('mudra-trade-executed', handleRefresh);
+      window.removeEventListener('focus', handleRefresh);
+    }
   };
 };
 
 // ─── ADMIN: ALL USERS ─────────────────────────────────────────────────────────
 export const getAllUsers = async () => {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) return [];
+  const { data, error } = await supabase.rpc('admin_get_all_users');
+  if (error || !data) {
+    // Graceful fallback to direct query if RPC not yet deployed
+    const { data: raw } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+    if (!raw) return [];
+    return raw.map(u => ({
+      uid: u.id,
+      name: u.name,
+      email: u.email,
+      participantId: u.participant_id,
+      cash: Number(u.cash || 0),
+      role: u.role,
+    }));
+  }
   return data.map((u) => ({
     uid: u.id,
     name: u.name,

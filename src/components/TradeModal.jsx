@@ -135,6 +135,9 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
         `${type === 'buy' ? '✅ Successfully Bought' : '✅ Successfully Sold'} ${cleanQty} share${cleanQty > 1 ? 's' : ''} of ${stock.ticker} @ 🪙${Number(execPrice).toLocaleString('en-IN')}`
       );
       await refreshUserData();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mudra-trade-executed', { detail: tradeResult }));
+      }
       // Update local holding
       setHoldingQty(tradeResult?.holding_quantity !== undefined ? tradeResult.holding_quantity : (type === 'buy' ? holdingQty + cleanQty : Math.max(0, holdingQty - cleanQty)));
       setTimeout(onClose, 1200);
