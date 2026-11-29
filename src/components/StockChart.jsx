@@ -140,26 +140,9 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
   let minP = candleLows.length > 0 ? Math.min(...candleLows) : 100;
   let maxP = candleHighs.length > 0 ? Math.max(...candleHighs) : 100;
 
-  // Include user trades only if reasonably close to the visible price range
-  if (tradeMarkers && tradeMarkers.length > 0) {
-    tradeMarkers.forEach((tm) => {
-      if (tm.price >= minP * 0.75 && tm.price <= maxP * 1.25) {
-        minP = Math.min(minP, tm.price);
-        maxP = Math.max(maxP, tm.price);
-      }
-    });
-  }
-
-  // Only include IPO startPrice if it is within a reasonable 20% band of active trading
-  const includeIPO = startPrice && startPrice >= minP * 0.8 && startPrice <= maxP * 1.2;
-  if (includeIPO) {
-    minP = Math.min(minP, startPrice);
-    maxP = Math.max(maxP, startPrice);
-  }
-
-  // Ensure healthy breathing room so candles have dynamic vertical movement
+  // Pure dynamic candle padding: ensures candles fill the vertical height with clear bodies and visible wicks
   const rawSpread = maxP - minP;
-  const pad = Math.max(rawSpread * 0.15, minP * 0.015, 0.5);
+  const pad = Math.max(rawSpread * 0.18, minP * 0.004, 0.1);
   const yMin = Math.max(0, parseFloat((minP - pad).toFixed(2)));
   const yMax = parseFloat((maxP + pad).toFixed(2));
 
@@ -292,14 +275,6 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
                   return [`🪙${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`, name];
                 }}
               />
-              {startPrice && (
-                <ReferenceLine
-                  y={startPrice}
-                  stroke="#94a3b8"
-                  strokeDasharray="4 4"
-                  label={{ value: 'IPO', fill: '#94a3b8', fontSize: 10, position: 'insideTopLeft' }}
-                />
-              )}
               <Area
                 type="monotone"
                 dataKey="close"
@@ -390,30 +365,6 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
                   </text>
                 </g>
               ))}
-
-              {/* Start / IPO Price Reference Line */}
-              {startPrice && startPrice >= yMin && startPrice <= yMax && (
-                <g>
-                  <line
-                    x1={padLeft}
-                    y1={priceToY(startPrice)}
-                    x2={width - padRight}
-                    y2={priceToY(startPrice)}
-                    stroke="#64748b"
-                    strokeDasharray="4 4"
-                    strokeWidth="1.2"
-                  />
-                  <text
-                    x={padLeft + 4}
-                    y={priceToY(startPrice) - 4}
-                    fill="#94a3b8"
-                    fontSize="9"
-                    fontFamily="monospace"
-                  >
-                    IPO: 🪙{startPrice}
-                  </text>
-                </g>
-              )}
 
               {/* Candlesticks */}
               {displayCandles.map((c, idx) => {
