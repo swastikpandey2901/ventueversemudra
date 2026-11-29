@@ -129,17 +129,19 @@ DECLARE
   v_deleted_count INT := 0;
   v_test_ids UUID[];
 BEGIN
-  -- Collect test users (matching test runner emails or participant IDs, NEVER touching admins or real participants)
+  -- Collect only synthetic test runner accounts, preserving official TRIAL and MUDRA accounts
   SELECT ARRAY_AGG(id) INTO v_test_ids
   FROM public.profiles
   WHERE (
-    LOWER(email) LIKE '%test%'
-    OR LOWER(email) LIKE '%student_a%'
-    OR LOWER(email) LIKE '%student_b%'
-    OR LOWER(participant_id) LIKE '%test%'
-    OR LOWER(participant_id) IN ('stu_a', 'stu_b')
+    LOWER(email) LIKE '%student_a_%'
+    OR LOWER(email) LIKE '%student_b_%'
+    OR LOWER(email) LIKE '%test_runner_%'
+    OR LOWER(participant_id) IN ('stu_a', 'stu_b', 'tester_sys')
+    OR name = 'test_runner_concurrent'
   )
-  AND LOWER(email) NOT IN ('adarshgod@mudra.internal', 'swastikgod@mudra.internal', 'harshagodess@mudra.internal');
+  AND LOWER(email) NOT IN ('adarshgod@mudra.internal', 'swastikgod@mudra.internal', 'harshagodess@mudra.internal')
+  AND LOWER(participant_id) NOT LIKE 'trial%'
+  AND LOWER(participant_id) NOT LIKE 'mudra%';
 
   IF v_test_ids IS NOT NULL AND array_length(v_test_ids, 1) > 0 THEN
     -- Delete from child tables first
