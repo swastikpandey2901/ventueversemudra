@@ -21,10 +21,10 @@ import {
 } from '../supabase/api';
 
 const DURATION_OPTIONS = [
-  { minutes: 5, rate: 0.03, label: '5 Mins (Fast Interest)', returnPct: '+3%' },
-  { minutes: 15, rate: 0.06, label: '15 Mins (Event Lock)', returnPct: '+6%' },
-  { minutes: 30, rate: 0.10, label: '30 Mins (Tournament Pro)', returnPct: '+10%' },
-  { days: 1, rate: 0.15, label: '1 Day (Standard)', returnPct: '+15%' },
+  { id: '3hr', hours: 3, minutes: 180, rate: 0.03, display: '3 Hr', label: '3 Hours', returnPct: '+3%' },
+  { id: '7hr', hours: 7, minutes: 420, rate: 0.06, display: '7 Hr', label: '7 Hours', returnPct: '+6%' },
+  { id: '14hr', hours: 14, minutes: 840, rate: 0.10, display: '14 Hr', label: '14 Hours', returnPct: '+10%' },
+  { id: '1day', days: 1, hours: 24, minutes: 1440, rate: 0.15, display: '1 Day', label: '1 Day (24 Hr)', returnPct: '+15%' },
 ];
 
 const FinancePage = () => {
@@ -291,18 +291,18 @@ const FinancePage = () => {
               {/* Duration Options */}
               <div>
                 <label className="text-xs text-mudra-muted block mb-2 font-medium">Select Lock-in Period</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {DURATION_OPTIONS.map((opt) => (
                     <button
-                      key={opt.days}
+                      key={opt.id}
                       onClick={() => setSelectedDuration(opt)}
                       className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center justify-center ${
-                        selectedDuration.days === opt.days
-                          ? 'border-mudra-accent bg-mudra-accent/15 text-white'
-                          : 'border-mudra-border bg-mudra-bg text-mudra-muted hover:text-white'
+                        selectedDuration.id === opt.id
+                          ? 'border-mudra-accent bg-mudra-accent/15 text-white ring-1 ring-mudra-accent/50'
+                          : 'border-mudra-border bg-mudra-bg text-mudra-muted hover:text-white hover:border-mudra-border/80'
                       }`}
                     >
-                      <span className="text-xs font-semibold">{opt.days} Day{opt.days > 1 ? 's' : ''}</span>
+                      <span className="text-xs font-semibold">{opt.display}</span>
                       <span className="text-sm font-bold text-mudra-green font-mono mt-1">{opt.returnPct}</span>
                     </button>
                   ))}
@@ -415,8 +415,12 @@ const FinancePage = () => {
                     const totalSecsLeft = Math.max(0, Math.round(diffMs / 1000));
                     const minsLeft = Math.floor(totalSecsLeft / 60);
                     const secsLeft = totalSecsLeft % 60;
-                    const timeLeftDisplay = minsLeft >= 60
-                      ? `${Math.ceil(minsLeft / 60)}h remaining`
+                    const hoursLeft = Math.floor(minsLeft / 60);
+                    const remMins = minsLeft % 60;
+                    const timeLeftDisplay = hoursLeft >= 24
+                      ? `${Math.floor(hoursLeft / 24)}d ${hoursLeft % 24}h left`
+                      : hoursLeft > 0
+                      ? `${hoursLeft}h ${remMins}m left`
                       : minsLeft > 0
                       ? `${minsLeft}m ${secsLeft}s left`
                       : `${secsLeft}s left`;
