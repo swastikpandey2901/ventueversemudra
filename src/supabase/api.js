@@ -429,12 +429,20 @@ export const updateUserName = async (userId, newName) => {
   if (!cleanName) throw new Error('Name cannot be empty.');
   if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
 
-  const { error } = await supabase
-    .from('profiles')
-    .update({ name: cleanName, updated_at: new Date().toISOString() })
-    .eq('id', userId);
+  // Try secure RPC first
+  const { error: rpcError } = await supabase.rpc('update_user_name', {
+    p_name: cleanName,
+  });
 
-  if (error) throw error;
+  if (rpcError) {
+    // Fallback to direct column update
+    const { error } = await supabase
+      .from('profiles')
+      .update({ name: cleanName, updated_at: new Date().toISOString() })
+      .eq('id', userId);
+
+    if (error) throw error;
+  }
 
   try {
     await supabase.auth.updateUser({
