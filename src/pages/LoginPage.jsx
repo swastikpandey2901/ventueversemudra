@@ -59,7 +59,7 @@ const LoginPage = () => {
                 name="registration_id"
                 type="text"
                 className="input font-mono text-base"
-                placeholder="e.g. MUDRA001, TRIAL001, or admin"
+                placeholder="e.g. MUDRA001"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 required
@@ -67,7 +67,7 @@ const LoginPage = () => {
                 autoComplete="username"
               />
               <span className="text-[11px] text-mudra-muted mt-1 block">
-                Enter your assigned registration ID (e.g. MUDRA001 / TRIAL001) or admin username
+                Enter your assigned registration ID (e.g. MUDRA001)
               </span>
             </div>
 
