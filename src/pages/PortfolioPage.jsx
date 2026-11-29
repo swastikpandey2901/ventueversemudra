@@ -203,8 +203,11 @@ const PortfolioPage = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-black text-white">My Portfolio</h1>
-          <p className="text-xs text-mudra-muted mt-1">Live consolidated valuation across all stock holdings.</p>
+          <p className="text-xs text-mudra-muted mt-1">Live consolidated valuation across all asset classes.</p>
         </div>
+        <Link to="/finance" className="btn-outline text-xs px-4 py-2 font-bold self-start sm:self-auto flex items-center gap-1.5">
+          <span>Explore Finance Hub</span> →
+        </Link>
       </div>
 
       {/* Trader Profile Header Card with Name Editing */}
@@ -656,6 +659,132 @@ const PortfolioPage = () => {
             </div>
           </>
         )}
+      </div>
+
+      {/* Alternative Assets Grid */}
+      <div className="grid md:grid-cols-3 gap-6 mb-8">
+        {/* Savings Card */}
+        <div className="card">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-white flex items-center gap-1.5 text-sm">
+              <span>🔒</span> Fixed Term Deposits
+            </h3>
+            <Link to="/finance" className="text-xs text-mudra-accent hover:underline">Manage</Link>
+          </div>
+          {activeSavings.length === 0 ? (
+            <div className="text-center py-6 text-mudra-muted text-xs">
+              No active deposits. Earn up to +15% guaranteed returns in Savings.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {activeSavings.map((s) => {
+                const isMatured = s.status === 'matured' || Date.now() >= new Date(s.maturesAt).getTime();
+                return (
+                  <div
+                    key={s.id}
+                    className={`p-2.5 rounded-lg border text-xs flex justify-between items-center transition-all ${
+                      isMatured ? 'bg-emerald-950/30 border-emerald-500/50' : 'bg-mudra-bg/70 border-mudra-border'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-bold text-white font-mono flex items-center gap-1.5">
+                        <span>🪙{s.amount.toLocaleString('en-IN')}</span>
+                        {isMatured && (
+                          <span className="text-[10px] text-emerald-400 font-bold animate-pulse">
+                            (Matured!)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-mudra-green">+{(s.rate * 100).toFixed(0)}% return</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono font-semibold text-mudra-gold">
+                        🪙{s.payout.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </div>
+                      {isMatured && (
+                        <button
+                          onClick={async () => {
+                            await withdrawSavings({ userId, savingsId: s.id });
+                            window.dispatchEvent(new CustomEvent('mudra-trade-executed'));
+                          }}
+                          className="text-[10px] text-emerald-300 font-bold underline hover:text-white"
+                        >
+                          ⚡ Claim Now
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Commodities Card */}
+        <div className="card">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-white flex items-center gap-1.5 text-sm">
+              <span>🪙</span> Gold & Silver Metals
+            </h3>
+            <Link to="/finance" className="text-xs text-amber-400 hover:underline">Trade</Link>
+          </div>
+          {comHoldings.length === 0 ? (
+            <div className="text-center py-6 text-mudra-muted text-xs">
+              No precious metals owned. Hedge against volatility with Gold & Silver.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {comHoldings.map((ch) => {
+                const curPrice = comPriceMap[ch.symbol] || 0;
+                const val = curPrice * ch.quantity;
+                return (
+                  <div key={ch.symbol} className="bg-mudra-bg/70 p-2.5 rounded-lg border border-mudra-border text-xs flex justify-between items-center">
+                    <div>
+                      <div className="font-bold text-white">{ch.symbol}</div>
+                      <div className="text-[10px] text-mudra-muted">{ch.quantity.toFixed(2)} grams</div>
+                    </div>
+                    <div className="text-right font-mono font-semibold text-white">
+                      🪙{val.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Mutual Funds Card */}
+        <div className="card">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-white flex items-center gap-1.5 text-sm">
+              <span>📈</span> Mutual Funds
+            </h3>
+            <Link to="/finance" className="text-xs text-teal-400 hover:underline">Invest</Link>
+          </div>
+          {mfHoldings.length === 0 ? (
+            <div className="text-center py-6 text-mudra-muted text-xs">
+              No mutual fund units. Invest in professionally managed diversified baskets.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {mfHoldings.map((mh) => {
+                const nav = mfNavMap[mh.fundId] || 0;
+                const val = nav * mh.units;
+                return (
+                  <div key={mh.fundId} className="bg-mudra-bg/70 p-2.5 rounded-lg border border-mudra-border text-xs flex justify-between items-center">
+                    <div>
+                      <div className="font-bold text-white">{mh.fundId}</div>
+                      <div className="text-[10px] text-mudra-muted">{mh.units.toFixed(2)} units</div>
+                    </div>
+                    <div className="text-right font-mono font-semibold text-emerald-400">
+                      🪙{val.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       {selectedStock && (

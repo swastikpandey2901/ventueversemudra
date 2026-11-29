@@ -11,7 +11,7 @@ import PortfolioPage from './pages/PortfolioPage';
 import LeaderboardPage from './pages/LeaderboardPage';
 import NewsPage from './pages/NewsPage';
 import AdminPage from './pages/AdminPage';
-// Finance & Shop hidden for Phase 1 tournament scope
+import FinancePage from './pages/FinancePage';
 import { runAutonomousCycleIfNeeded } from './engine/priceEngine';
 import { checkAutonomousNewsDropIfNeeded } from './engine/newsEngine';
 import { checkAndExecuteLimitOrders } from './engine/limitOrderEngine';
@@ -66,7 +66,7 @@ const AppRoutes = () => {
         <Route path="/news" element={<NewsPage />} />
         <Route path="/market" element={<ProtectedRoute><MarketPage /></ProtectedRoute>} />
         <Route path="/company/:ticker" element={<ProtectedRoute><CompanyPage /></ProtectedRoute>} />
-        <Route path="/finance" element={<Navigate to="/market" replace />} />
+        <Route path="/finance" element={<ProtectedRoute><FinancePage /></ProtectedRoute>} />
         <Route path="/shop" element={<Navigate to="/market" replace />} />
         <Route path="/portfolio" element={<ProtectedRoute><PortfolioPage /></ProtectedRoute>} />
         <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />

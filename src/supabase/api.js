@@ -940,6 +940,20 @@ export const depositSavings = async ({
   const depAmount = parseFloat(amount);
   if (isNaN(depAmount) || depAmount <= 0) throw new Error('Invalid deposit amount');
 
+  const mins = durationMinutes || Math.round(durationDays * 24 * 60);
+
+  // Try secure RPC first
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('execute_deposit_savings', {
+    p_amount: depAmount,
+    p_duration_minutes: mins,
+    p_rate: parseFloat(rate),
+  });
+
+  if (!rpcErr) {
+    window.dispatchEvent(new CustomEvent('mudra-trade-executed'));
+    return true;
+  }
+
   // 1. Check Cash
   const { data: profile, error: pErr } = await supabase
     .from('profiles')
@@ -981,6 +995,16 @@ export const depositSavings = async ({
 };
 
 export const withdrawSavings = async ({ userId, savingsId }) => {
+  // Try secure RPC first
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('execute_withdraw_savings', {
+    p_savings_id: savingsId,
+  });
+
+  if (!rpcErr) {
+    window.dispatchEvent(new CustomEvent('mudra-trade-executed'));
+    return Number(rpcData?.payout || 0);
+  }
+
   const { data: deposit, error: dErr } = await supabase
     .from('savings')
     .select('*')
@@ -1173,6 +1197,19 @@ export const tradeCommodity = async ({
   const qty = parseFloat(quantity);
   const p = parseFloat(price);
   if (isNaN(qty) || qty <= 0) throw new Error('Invalid quantity');
+
+  // Try secure RPC first
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('execute_commodity_trade', {
+    p_symbol: symbol,
+    p_type: type,
+    p_quantity: qty,
+  });
+
+  if (!rpcErr) {
+    window.dispatchEvent(new CustomEvent('mudra-trade-executed'));
+    return rpcData;
+  }
+
   const totalValue = qty * p;
 
   // 1. Profile cash check
@@ -1333,6 +1370,21 @@ export const tradeMutualFund = async ({
   amount, // Coins to invest (for invest) OR units to redeem (for redeem)
   nav,
 }) => {
+  const cleanAmount = parseFloat(amount);
+  if (isNaN(cleanAmount) || cleanAmount <= 0) throw new Error('Invalid amount');
+
+  // Try secure RPC first
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('execute_mf_trade', {
+    p_fund_id: fundId,
+    p_type: type,
+    p_amount: cleanAmount,
+  });
+
+  if (!rpcErr) {
+    window.dispatchEvent(new CustomEvent('mudra-trade-executed'));
+    return rpcData;
+  }
+
   const navPrice = parseFloat(nav);
   if (navPrice <= 0) throw new Error('Invalid NAV');
 
