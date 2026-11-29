@@ -154,11 +154,27 @@ BEGIN
     WHERE request_id = p_request_id AND user_id = v_user_id;
 
     IF FOUND THEN
-      RETURN v_cached_response;
+      RETURN v_cached_response || jsonb_build_object('idempotent', true);
     END IF;
   END IF;
 
-  -- 3. Market Kill Switch Check
+  -- 3. Lock and Read User Profile FIRST (Consistent Lock Ordering: Profiles -> Holdings)
+  -- This serializes all trades for THIS specific user, preventing any double-spending or race condition
+  SELECT id, name, cash, role
+  INTO v_profile
+  FROM public.profiles
+  WHERE id = v_user_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'User profile not found.');
+  END IF;
+
+  IF v_profile.role = 'banned' THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Account is suspended from trading.');
+  END IF;
+
+  -- 4. Market Kill Switch Check
   SELECT is_active, is_paused INTO v_market
   FROM public.event_config
   WHERE id = 'main';
@@ -167,7 +183,7 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Market is currently closed or trading is paused.');
   END IF;
 
-  -- 4. Input Validations
+  -- 5. Input Validations
   v_clean_type := LOWER(TRIM(p_type));
   IF v_clean_type NOT IN ('buy', 'sell') THEN
     RETURN jsonb_build_object('success', false, 'error', 'Invalid trade type. Must be buy or sell.');
@@ -182,12 +198,11 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Trade quantity exceeds the single-order maximum limit (1,000,000 shares).');
   END IF;
 
-  -- 5. Lock and Read Stock Price from Database (Never trust client price!)
+  -- 6. Read Stock Price from Database (NO FOR SHARE to prevent lock-upgrade deadlocks!)
   SELECT ticker, name, current_price, buy_volume, sell_volume
   INTO v_stock
   FROM public.stocks
-  WHERE ticker = UPPER(TRIM(p_ticker))
-  FOR SHARE;
+  WHERE ticker = UPPER(TRIM(p_ticker));
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object('success', false, 'error', 'Stock ticker not found.');
@@ -198,21 +213,6 @@ BEGIN
   END IF;
 
   v_total_value := ROUND(v_clean_qty * v_stock.current_price, 2);
-
-  -- 6. Lock and Read User Profile (FOR UPDATE prevents balance race conditions)
-  SELECT id, name, cash, role
-  INTO v_profile
-  FROM public.profiles
-  WHERE id = v_user_id
-  FOR UPDATE;
-
-  IF NOT FOUND THEN
-    RETURN jsonb_build_object('success', false, 'error', 'User profile not found.');
-  END IF;
-
-  IF v_profile.role = 'banned' THEN
-    RETURN jsonb_build_object('success', false, 'error', 'Account is suspended from trading.');
-  END IF;
 
   -- 7. Execute Buy or Sell
   IF v_clean_type = 'buy' THEN

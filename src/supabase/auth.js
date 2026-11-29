@@ -20,13 +20,7 @@ export const loginWithMudraCredentials = async (identifier, password) => {
   });
 
   if (signInData?.user) {
-    // User already exists, ensure role and cash are synchronized if admin
-    if (role === 'admin') {
-      await supabase
-        .from('profiles')
-        .update({ role: 'admin', cash: 99900000000 })
-        .eq('id', signInData.user.id);
-    }
+    // Profile is managed securely by database triggers
     return signInData.user;
   }
 
@@ -44,19 +38,8 @@ export const loginWithMudraCredentials = async (identifier, password) => {
 
   if (signUpError) throw signUpError;
 
-  const newUser = signUpData.user;
-  if (newUser) {
-    await supabase.from('profiles').upsert({
-      id: newUser.id,
-      name,
-      email,
-      participant_id: participantId,
-      cash: cash || 200000.0,
-      role: role || 'student',
-    });
-  }
-
-  return newUser;
+  // Profile row is automatically created by handle_new_user() trigger in DB
+  return signUpData.user;
 };
 
 export const loginUser = async (email, password) => {
@@ -87,7 +70,11 @@ export const getUserData = async (uid) => {
         cash: 200000.0,
         role: 'student',
       };
-      await supabase.from('profiles').upsert(newProfile);
+      try {
+        await supabase.from('profiles').upsert(newProfile);
+      } catch (e) {
+        // Handled by DB trigger
+      }
       return {
         uid,
         name: newProfile.name,
