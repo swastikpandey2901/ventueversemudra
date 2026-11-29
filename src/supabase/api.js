@@ -187,13 +187,13 @@ export const adminUpdateUserCash = async (userId, newCashAmount) => {
     throw new Error('Please enter a valid cash amount (0 or greater).');
   }
 
-  const { error } = await supabase
-    .from('profiles')
-    .update({ cash: cleanAmount, updated_at: new Date().toISOString() })
-    .eq('id', userId);
+  const { data, error } = await supabase.rpc('admin_update_user_cash', {
+    p_user_id: userId,
+    p_cash: cleanAmount,
+  });
 
   if (error) throw error;
-  return cleanAmount;
+  return data;
 };
 
 export const adminResetUserPortfolio = async (userId, targetCash = 200000) => {
@@ -202,26 +202,13 @@ export const adminResetUserPortfolio = async (userId, targetCash = 200000) => {
     throw new Error('Please enter a valid cash amount (0 or greater).');
   }
 
-  // 1. Wipe all stock holdings
-  await supabase.from('holdings').delete().eq('user_id', userId);
-
-  // 2. Wipe all precious metal / commodity holdings
-  await supabase.from('commodity_holdings').delete().eq('user_id', userId);
-
-  // 3. Wipe all mutual fund holdings
-  await supabase.from('mf_holdings').delete().eq('user_id', userId);
-
-  // 4. Wipe all fixed deposit savings records (both active and matured)
-  await supabase.from('savings').delete().eq('user_id', userId);
-
-  // 5. Update user profile cash to exact target amount
-  const { error } = await supabase
-    .from('profiles')
-    .update({ cash: cleanAmount, updated_at: new Date().toISOString() })
-    .eq('id', userId);
+  const { data, error } = await supabase.rpc('admin_reset_user_portfolio', {
+    p_user_id: userId,
+    p_target_cash: cleanAmount,
+  });
 
   if (error) throw error;
-  return cleanAmount;
+  return data;
 };
 
 // ─── HOLDINGS ─────────────────────────────────────────────────────────────────

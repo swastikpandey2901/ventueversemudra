@@ -440,12 +440,11 @@ const AdminPage = () => {
   // Event Setup
   const handleSetEvent = async () => {
     try {
-      const { error } = await supabase.from('event_config').upsert({
-        id: 'main',
-        start_date: eventStart ? new Date(eventStart).toISOString() : null,
-        end_date: eventEnd ? new Date(eventEnd).toISOString() : null,
-        is_active: true,
-        is_paused: false,
+      const { error } = await supabase.rpc('admin_set_market_status', {
+        p_is_active: true,
+        p_is_paused: false,
+        p_start_date: eventStart ? new Date(eventStart).toISOString() : null,
+        p_end_date: eventEnd ? new Date(eventEnd).toISOString() : null,
       });
       if (error) throw error;
       alert('✅ Event configured!');

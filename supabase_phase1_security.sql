@@ -508,6 +508,61 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.admin_update_user_cash(p_user_id UUID, p_cash NUMERIC)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_role TEXT;
+BEGIN
+  SELECT role INTO v_role FROM public.profiles WHERE id = auth.uid();
+  IF v_role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION 'Access denied. Administrator privileges required.';
+  END IF;
+
+  IF p_cash < 0 THEN
+    RAISE EXCEPTION 'Cash amount cannot be negative.';
+  END IF;
+
+  UPDATE public.profiles
+  SET cash = p_cash, updated_at = NOW()
+  WHERE id = p_user_id;
+
+  RETURN jsonb_build_object('success', true, 'user_id', p_user_id, 'new_cash', p_cash);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_reset_user_portfolio(p_user_id UUID, p_target_cash NUMERIC DEFAULT 200000.0)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_role TEXT;
+BEGIN
+  SELECT role INTO v_role FROM public.profiles WHERE id = auth.uid();
+  IF v_role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION 'Access denied. Administrator privileges required.';
+  END IF;
+
+  -- 1. Wipe holdings
+  DELETE FROM public.holdings WHERE user_id = p_user_id;
+  DELETE FROM public.commodity_holdings WHERE user_id = p_user_id;
+  DELETE FROM public.mf_holdings WHERE user_id = p_user_id;
+  DELETE FROM public.savings WHERE user_id = p_user_id;
+
+  -- 2. Reset cash
+  UPDATE public.profiles
+  SET cash = p_target_cash, updated_at = NOW()
+  WHERE id = p_user_id;
+
+  RETURN jsonb_build_object('success', true, 'user_id', p_user_id, 'reset_cash', p_target_cash);
+END;
+$$;
+
 -- ------------------------------------------------------------------------------
 -- 7. SECURE PUBLIC LEADERBOARD RPC (get_public_leaderboard)
 -- Excludes admin accounts. Returns only rank, name, participant_id, net_worth.
