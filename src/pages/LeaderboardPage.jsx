@@ -15,7 +15,8 @@ const LeaderboardPage = () => {
 
   const isAdmin = userData?.role === 'admin';
   const participantId = userData?.participantId || '';
-  const isParticipant = !isAdmin;
+  const isTester = Boolean(participantId && participantId.toUpperCase().startsWith('TRIAL'));
+  const isParticipant = !isAdmin && !isTester;
 
   useEffect(() => {
     const unsub = subscribeLeaderboard((data) => {
