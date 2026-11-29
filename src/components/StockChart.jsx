@@ -41,7 +41,7 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
       const price = typeof d.price === 'number' ? parseFloat(d.price.toFixed(2)) : Number(d.price || 0);
       const prevPrice = i > 0
         ? (typeof validData[i - 1].price === 'number' ? parseFloat(validData[i - 1].price.toFixed(2)) : Number(validData[i - 1].price || price))
-        : (startPrice || price);
+        : (typeof d.open === 'number' ? d.open : price);
 
       const open = typeof d.open === 'number' ? d.open : prevPrice;
       const close = typeof d.close === 'number' ? d.close : price;
@@ -129,11 +129,9 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
   const isUp = lastPrice >= (startPrice || candles[0]?.open || lastPrice);
   const themeColor = isUp ? '#10b981' : '#ef4444';
 
-  // Candlestick display window (last 35 candles)
-  const displayCandles = candles.slice(-35);
-
-  // Focus Y-axis on the visible trading range rather than a distant historical IPO price
-  const activeCandles = chartType === 'candles' ? displayCandles : candles;
+  // Active trading display window (last 40 candles for both Line/Area and Candlestick modes)
+  const displayCandles = candles.slice(-40);
+  const activeCandles = displayCandles;
   const candleLows = activeCandles.map((c) => c.low).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
   const candleHighs = activeCandles.map((c) => c.high).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
 
@@ -238,7 +236,7 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
         {chartType === 'area' ? (
           /* Recharts Line/Area Mode */
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={enrichedCandles} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
+            <AreaChart data={enrichedCandles.slice(-40)} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
               <defs>
                 <linearGradient id="fullGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={themeColor} stopOpacity={0.25} />

@@ -5,9 +5,18 @@ const MiniChart = ({ data, isUp }) => {
     return <div className="w-full h-full flex items-center justify-center text-mudra-muted text-xs">No data</div>;
   }
 
-  const chartData = data.slice(-30).map(d => ({
-    price: typeof d === 'number' ? d : Number(d.price || 0),
-  }));
+  const rawPrices = data.slice(-30).map(d => (typeof d === 'number' ? d : Number(d.price || 0))).filter(p => p > 0);
+  if (rawPrices.length < 2) {
+    return <div className="w-full h-full flex items-center justify-center text-mudra-muted text-xs">No data</div>;
+  }
+
+  const minP = Math.min(...rawPrices);
+  const maxP = Math.max(...rawPrices);
+  const spread = maxP - minP;
+  const pad = Math.max(spread * 0.2, minP * 0.005, 0.05);
+  const yDomain = [parseFloat((minP - pad).toFixed(2)), parseFloat((maxP + pad).toFixed(2))];
+
+  const chartData = rawPrices.map(price => ({ price }));
   const color = isUp ? '#10b981' : '#ef4444';
 
   return (
@@ -19,7 +28,7 @@ const MiniChart = ({ data, isUp }) => {
             <stop offset="95%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <YAxis domain={['auto', 'auto']} hide />
+        <YAxis domain={yDomain} hide />
         <Tooltip
           contentStyle={{ backgroundColor: '#0d1117', border: '1px solid #1f2937', borderRadius: 8, fontSize: 11 }}
           formatter={(v) => [`🪙${v.toFixed(2)}`, 'Price']}
