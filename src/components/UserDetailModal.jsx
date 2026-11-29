@@ -56,7 +56,6 @@ const UserDetailModal = ({ userId, onClose }) => {
 
   const { profile = {}, valuation = {}, holdings = {}, trades = [] } = data || {};
   const isParticipant = (profile.participantId || '').startsWith('MUDRA');
-  const isTester = (profile.participantId || '').startsWith('TRIAL');
 
   const handleResetCash = async (target = 200000) => {
     if (!window.confirm(`Reset ${profile.name}'s entire portfolio (all liquid cash, FDs, stocks, funds) to 🪙${target.toLocaleString('en-IN')}?`)) return;
@@ -171,16 +170,10 @@ const UserDetailModal = ({ userId, onClose }) => {
                   className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
                     profile.role === 'admin'
                       ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                      : isTester
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                       : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                   }`}
                 >
-                  {profile.role === 'admin'
-                    ? 'God Admin'
-                    : isTester
-                    ? 'Tester'
-                    : 'Official Participant'}
+                  {profile.role === 'admin' ? 'God Admin' : 'Official Participant'}
                 </span>
               </div>
               <div className="text-xs text-mudra-muted mt-1 flex items-center gap-2 flex-wrap">

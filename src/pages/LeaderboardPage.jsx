@@ -15,8 +15,7 @@ const LeaderboardPage = () => {
 
   const isAdmin = userData?.role === 'admin';
   const participantId = userData?.participantId || '';
-  const isTester = participantId.startsWith('TRIAL') || userData?.type === 'tester';
-  const isParticipant = !isAdmin && !isTester;
+  const isParticipant = !isAdmin;
 
   useEffect(() => {
     const unsub = subscribeLeaderboard((data) => {
@@ -26,23 +25,11 @@ const LeaderboardPage = () => {
     return unsub;
   }, []);
 
-  // Compute scoped board based on viewer role
-  let displayBoard = [];
-  if (isAdmin) {
-    if (adminFilter === 'participants') {
-      displayBoard = rawBoard.filter((e) => e.isOfficial);
-    } else if (adminFilter === 'testers') {
-      displayBoard = rawBoard.filter((e) => e.isTester);
-    } else {
-      displayBoard = rawBoard;
-    }
-  } else if (isTester) {
-    // Testers see all participants and testers
-    displayBoard = rawBoard.filter((e) => e.isOfficial || e.isTester);
-  } else {
-    // Official participants strictly see only fellow participants MUDRA001 - MUDRA200
-    displayBoard = rawBoard.filter((e) => e.isOfficial);
-  }
+  // Strictly official tournament participants MUDRA001 - MUDRA200
+  const displayBoard = rawBoard.filter((e) => {
+    const pid = String(e.participantId || e.uid || '').toUpperCase().trim();
+    return pid.startsWith('MUDRA') && !pid.startsWith('TRIAL');
+  });
 
   const myEntry = user
     ? rawBoard.find((e) => e.uid === user.uid || e.uid === user.id)
@@ -87,42 +74,6 @@ const LeaderboardPage = () => {
         </div>
       </div>
 
-      {/* Admin Filter Controls */}
-      {isAdmin && (
-        <div className="flex items-center gap-2 mb-4 p-2 bg-mudra-card/80 border border-mudra-border rounded-xl">
-          <span className="text-xs text-mudra-muted font-semibold px-2">Filter View:</span>
-          <button
-            onClick={() => setAdminFilter('all')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-              adminFilter === 'all'
-                ? 'bg-mudra-accent text-white shadow'
-                : 'text-mudra-muted hover:text-white hover:bg-mudra-surface'
-            }`}
-          >
-            All Accounts ({rawBoard.length})
-          </button>
-          <button
-            onClick={() => setAdminFilter('participants')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-              adminFilter === 'participants'
-                ? 'bg-emerald-500 text-white shadow'
-                : 'text-mudra-muted hover:text-white hover:bg-mudra-surface'
-            }`}
-          >
-            Participants Only ({rawBoard.filter((e) => e.isOfficial).length})
-          </button>
-          <button
-            onClick={() => setAdminFilter('testers')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-              adminFilter === 'testers'
-                ? 'bg-amber-500 text-white shadow'
-                : 'text-mudra-muted hover:text-white hover:bg-mudra-surface'
-            }`}
-          >
-            Testers Only ({rawBoard.filter((e) => e.isTester).length})
-          </button>
-        </div>
-      )}
 
       {/* Logged In User's Rank Card */}
       {myEntry && (

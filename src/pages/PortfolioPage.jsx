@@ -282,11 +282,9 @@ const PortfolioPage = () => {
                 <span className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${
                   role === 'admin'
                     ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                    : participantId.startsWith('TRIAL')
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                 }`}>
-                  {role === 'admin' ? 'God Admin' : participantId.startsWith('TRIAL') ? 'Tester / Trial' : 'Official Participant'}
+                  {role === 'admin' ? 'God Admin' : 'Official Participant'}
                 </span>
               </div>
             </div>

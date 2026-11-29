@@ -412,15 +412,20 @@ export const getLeaderboard = async () => {
     console.error('Leaderboard RPC error:', error);
     return [];
   }
-  return data.map((item) => ({
-    uid: item.participant_id,
-    name: item.name,
-    participantId: item.participant_id,
-    totalValue: Number(item.net_worth || 0),
-    rank: Number(item.rank || 1),
-    officialRank: Number(item.rank || 1),
-    isOfficial: true,
-  }));
+  return data
+    .filter((item) => {
+      const pid = String(item.participant_id || '').toUpperCase().trim();
+      return pid.startsWith('MUDRA') && !pid.startsWith('TRIAL');
+    })
+    .map((item, idx) => ({
+      uid: item.participant_id,
+      name: item.name,
+      participantId: item.participant_id,
+      totalValue: Number(item.net_worth || 0),
+      rank: idx + 1,
+      officialRank: idx + 1,
+      isOfficial: true,
+    }));
 };
 
 // ─── USER PROFILE & ADMIN INSPECTION APIS ────────────────────────────────────

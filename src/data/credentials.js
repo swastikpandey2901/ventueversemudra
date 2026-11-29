@@ -340,29 +340,6 @@ export const verifyCredentials = async (identifier, password) => {
     }
   }
 
-  // Check Tester (e.g. TRIAL001 to TRIAL050 or trial001 or trial1)
-  let cleanTrialId = rawId;
-  const trialMatch = cleanTrialId.match(/^trial(\d{1,3})$/);
-  if (trialMatch) {
-    cleanTrialId = 'trial' + trialMatch[1].padStart(3, '0');
-  }
-
-  if (TESTER_CREDENTIALS[cleanTrialId]) {
-    const tester = TESTER_CREDENTIALS[cleanTrialId];
-    if (tester.passHash === inputHash) {
-      return {
-        type: 'tester',
-        username: tester.id,
-        name: `Tester ${tester.id}`,
-        email: `${cleanTrialId}@mudra.internal`,
-        password: rawPass,
-        participantId: tester.id,
-        role: 'student',
-        cash: 200000.0,
-      };
-    }
-  }
-
   return null;
 };
 
