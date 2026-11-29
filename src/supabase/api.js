@@ -708,6 +708,23 @@ export const subscribeNews = (callback) => {
 };
 
 export const publishNews = async (newsData) => {
+  // 1. Try secure RPC that handles both news insertion and stock shocks atomically
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('publish_autonomous_news', {
+    p_headline: newsData.headline,
+    p_body: newsData.body || '',
+    p_tickers: newsData.tickers || [],
+    p_sentiment: newsData.sentiment || 'neutral',
+    p_shock_percent: Number(newsData.shockPercent || 0),
+    p_ai_reasoning: newsData.aiReasoning || '',
+    p_engine: newsData.engine || 'manual',
+    p_applied_at: newsData.appliedAt ? Number(newsData.appliedAt) : null,
+  });
+
+  if (!rpcErr) {
+    return rpcData;
+  }
+
+  // Fallback to direct table insert
   const { data, error } = await supabase.from('news').insert({
     headline: newsData.headline,
     body: newsData.body || '',

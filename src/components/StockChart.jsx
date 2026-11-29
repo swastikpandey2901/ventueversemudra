@@ -129,24 +129,39 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
   const isUp = lastPrice >= (startPrice || candles[0]?.open || lastPrice);
   const themeColor = isUp ? '#10b981' : '#ef4444';
 
-  const allLows = candles.map((c) => c.low);
-  const allHighs = candles.map((c) => c.high);
-  if (startPrice) {
-    allLows.push(startPrice);
-    allHighs.push(startPrice);
-  }
-  // Include user trade prices in Y-axis range so markers are always visible
+  // Candlestick display window (last 35 candles)
+  const displayCandles = candles.slice(-35);
+
+  // Focus Y-axis on the visible trading range rather than a distant historical IPO price
+  const activeCandles = chartType === 'candles' ? displayCandles : candles;
+  const candleLows = activeCandles.map((c) => c.low).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
+  const candleHighs = activeCandles.map((c) => c.high).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
+
+  let minP = candleLows.length > 0 ? Math.min(...candleLows) : 100;
+  let maxP = candleHighs.length > 0 ? Math.max(...candleHighs) : 100;
+
+  // Include user trades only if reasonably close to the visible price range
   if (tradeMarkers && tradeMarkers.length > 0) {
     tradeMarkers.forEach((tm) => {
-      allLows.push(tm.price);
-      allHighs.push(tm.price);
+      if (tm.price >= minP * 0.75 && tm.price <= maxP * 1.25) {
+        minP = Math.min(minP, tm.price);
+        maxP = Math.max(maxP, tm.price);
+      }
     });
   }
-  const minP = Math.min(...allLows);
-  const maxP = Math.max(...allHighs);
-  const pad = (maxP - minP) * 0.1 || 2;
-  const yMin = Math.max(0, minP - pad);
-  const yMax = maxP + pad;
+
+  // Only include IPO startPrice if it is within a reasonable 20% band of active trading
+  const includeIPO = startPrice && startPrice >= minP * 0.8 && startPrice <= maxP * 1.2;
+  if (includeIPO) {
+    minP = Math.min(minP, startPrice);
+    maxP = Math.max(maxP, startPrice);
+  }
+
+  // Ensure healthy breathing room so candles have dynamic vertical movement
+  const rawSpread = maxP - minP;
+  const pad = Math.max(rawSpread * 0.15, minP * 0.015, 0.5);
+  const yMin = Math.max(0, parseFloat((minP - pad).toFixed(2)));
+  const yMax = parseFloat((maxP + pad).toFixed(2));
 
   // Candlestick SVG geometry
   const width = 800;
@@ -163,8 +178,6 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
     return padTop + chartH - ((p - yMin) / (yMax - yMin)) * chartH;
   };
 
-  // Limit display to the most recent 35-40 candles for clean spacing
-  const displayCandles = candles.slice(-35);
   const candleCount = displayCandles.length;
   const candleGap = chartW / Math.max(1, candleCount);
   const candleBodyW = Math.max(4, Math.min(18, candleGap * 0.65));

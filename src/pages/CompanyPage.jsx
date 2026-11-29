@@ -32,14 +32,34 @@ const CompanyPage = () => {
     const unsub = subscribeStock(ticker, (incoming) => {
       setStock((prev) => {
         if (!prev) return incoming;
-        const priceHistory =
-          Array.isArray(prev.priceHistory) && prev.priceHistory.length > 0
-            ? prev.priceHistory
-            : incoming.priceHistory || [];
+        const currentHist = Array.isArray(prev.priceHistory) && prev.priceHistory.length > 0
+          ? prev.priceHistory
+          : incoming.priceHistory || [];
+
+        const lastCandle = currentHist[currentHist.length - 1];
+        const newPrice = Number(incoming.currentPrice);
+        let updatedHist = currentHist;
+
+        if (newPrice && lastCandle) {
+          const lastClose = Number(lastCandle.close ?? lastCandle.price ?? 0);
+          if (Math.abs(lastClose - newPrice) > 0.005) {
+            const now = Date.now();
+            const newCandle = {
+              price: newPrice,
+              open: lastClose || newPrice,
+              high: Math.max(newPrice, lastClose),
+              low: Math.min(newPrice, lastClose),
+              close: newPrice,
+              timestamp: now,
+            };
+            updatedHist = [...currentHist.slice(-99), newCandle];
+          }
+        }
+
         return {
           ...prev,
           ...incoming,
-          priceHistory,
+          priceHistory: updatedHist,
         };
       });
     });
