@@ -17,6 +17,9 @@ import {
   getMutualFunds,
   adminUpdateUserCash,
   adminResetUserPortfolio,
+  adminToggleLeaderboardVisibility,
+  adminDeleteUser,
+  adminTriggerMarketCrash,
 } from '../supabase/api';
 import { analyzeNews } from '../ai/newsAnalyzer';
 import {
@@ -139,6 +142,23 @@ const AdminPage = () => {
   const [adminCommodities, setAdminCommodities] = useState([]);
   const [adminFunds, setAdminFunds] = useState([]);
   const [adminSavings, setAdminSavings] = useState([]);
+
+  // AI Market Crash State
+  const [crashPreset, setCrashPreset] = useState('black_monday');
+  const [crashHeadline, setCrashHeadline] = useState(
+    'BLACK MONDAY MELTDOWN: Synchronized Institutional Dumping Triggers Pan-Market Circuit Breaker'
+  );
+  const [crashBody, setCrashBody] = useState(
+    'Emergency financial broadcast: Rapid currency volatility and institutional collateral calls force unprecedented asset fire sales across equities, bullion, and capital instruments.'
+  );
+  const [crashStockDrop, setCrashStockDrop] = useState(18.0);
+  const [crashCommodityDrop, setCrashCommodityDrop] = useState(9.0);
+  const [crashFundDrop, setCrashFundDrop] = useState(8.0);
+  const [crashRecoveryTicks, setCrashRecoveryTicks] = useState(25);
+  const [crashLoading, setCrashLoading] = useState(false);
+  const [crashAiGenerating, setCrashAiGenerating] = useState(false);
+  const [crashMsg, setCrashMsg] = useState('');
+  const [userModerationMsg, setUserModerationMsg] = useState('');
 
   useEffect(() => {
     const u1 = subscribeStocks(setStocks);
@@ -424,6 +444,139 @@ const AdminPage = () => {
       setNewsMsg(`❌ Failed to drop auto news: ${err.message}`);
     } finally {
       setDroppingAutoNews(false);
+    }
+  };
+
+  // ─── AI BLACK SWAN MARKET CRASH CONTROLS ─────────────────────────────────────
+  const handleSelectCrashPreset = (key) => {
+    setCrashPreset(key);
+    if (key === 'black_monday') {
+      setCrashHeadline('BLACK MONDAY MELTDOWN: Synchronized Institutional Dumping Triggers Pan-Market Circuit Breaker');
+      setCrashBody('Emergency financial broadcast: Rapid currency volatility and institutional collateral calls force unprecedented asset fire sales across equities, bullion, and capital instruments.');
+      setCrashStockDrop(18.0);
+      setCrashCommodityDrop(9.0);
+      setCrashFundDrop(8.0);
+      setCrashRecoveryTicks(25);
+    } else if (key === 'flash_crash') {
+      setCrashHeadline('FLASH CRASH: Algorithmic Feedback Loop Plunges Bourses — Broad Equities Dumped');
+      setCrashBody('High-frequency liquidity providers withdraw bids simultaneously amidst sudden geopolitical volatility, creating an instant vacuum across domestic share counters.');
+      setCrashStockDrop(12.5);
+      setCrashCommodityDrop(6.0);
+      setCrashFundDrop(5.0);
+      setCrashRecoveryTicks(15);
+    } else if (key === 'central_bank') {
+      setCrashHeadline('CENTRAL BANK SHOCK: Emergency 250 Bps Rate Hike Crushes Corporate Valuations');
+      setCrashBody('Monetary authorities announce unprecedented emergency policy tightening to curb rampant inflation, crushing earnings multiples and sparking broad risk-off rotation.');
+      setCrashStockDrop(15.0);
+      setCrashCommodityDrop(7.0);
+      setCrashFundDrop(6.0);
+      setCrashRecoveryTicks(20);
+    } else if (key === 'credit_crunch') {
+      setCrashHeadline('CREDIT CRUNCH: International Ratings Agency Downgrades Sovereign Debt to Junk');
+      setCrashBody('Foreign institutional investors (FIIs) trigger relentless sell-orders across large-cap leaders, industrial heavyweights, and sovereign bullion reserves.');
+      setCrashStockDrop(20.0);
+      setCrashCommodityDrop(12.0);
+      setCrashFundDrop(10.0);
+      setCrashRecoveryTicks(30);
+    }
+  };
+
+  const handleGenerateCrashStory = async () => {
+    setCrashAiGenerating(true);
+    setCrashMsg('');
+    try {
+      const promptText = crashHeadline || 'A catastrophic financial meltdown hits the stock market causing widespread panic selling across all sectors and commodities.';
+      const res = await analyzeNews(
+        `Generate a breaking, high-impact financial market crash story: "${promptText}". Output an alarming headline and a 2-sentence market collapse summary.`
+      );
+      if (res.headline) setCrashHeadline(res.headline);
+      if (res.reasoning) setCrashBody(res.reasoning);
+      setCrashMsg('✨ AI successfully drafted breaking crash story!');
+    } catch (err) {
+      setCrashMsg(`⚠️ AI generation note: ${err.message}`);
+    } finally {
+      setCrashAiGenerating(false);
+    }
+  };
+
+  const handleTriggerCrash = async () => {
+    if (!crashHeadline.trim()) {
+      setCrashMsg('❌ Please provide a crash headline.');
+      return;
+    }
+    const confirm = window.confirm(
+      `💥 TOTAL MARKET CRASH WARNING:\n\n` +
+      `Headline: "${crashHeadline}"\n\n` +
+      `Are you sure you want to trigger this Black Swan event?\n` +
+      `- ALL 30 stocks will drop by ~${crashStockDrop}%\n` +
+      `- Gold & Silver will drop by ~${crashCommodityDrop}%\n` +
+      `- Mutual Funds will drop by ~${crashFundDrop}%\n` +
+      `- V-shaped gradual recovery will take ~${Math.round((crashRecoveryTicks * 30) / 60)} minutes (${crashRecoveryTicks} cycles)\n\n` +
+      `Proceed with market plunge?`
+    );
+    if (!confirm) return;
+
+    setCrashLoading(true);
+    setCrashMsg('');
+    try {
+      const res = await adminTriggerMarketCrash({
+        headline: crashHeadline,
+        body: crashBody,
+        stockDropPct: crashStockDrop,
+        commodityDropPct: crashCommodityDrop,
+        fundDropPct: crashFundDrop,
+        recoveryTicks: crashRecoveryTicks,
+      });
+      setCrashMsg(`💥 Black Swan crash triggered! All 30 stocks, metals, and funds plunged. Slow recovery armed for ${crashRecoveryTicks} cycles.`);
+      subscribeStocks(setStocks);
+      getCommodities().then(setAdminCommodities);
+      getMutualFunds().then(setAdminFunds);
+    } catch (err) {
+      setCrashMsg(`❌ Crash execution failed: ${err.message}`);
+    } finally {
+      setCrashLoading(false);
+    }
+  };
+
+  // ─── USER MODERATION CONTROLS (LEADERBOARD HIDE & PURGE) ────────────────────
+  const handleToggleLeaderboardVisibility = async (user) => {
+    const willHide = !user.isHiddenFromLeaderboard;
+    const confirm = window.confirm(
+      willHide
+        ? `Hide ${user.name} (${user.participantId}) from the public leaderboard? Other participants will no longer see this user.`
+        : `Make ${user.name} (${user.participantId}) visible on the public leaderboard again?`
+    );
+    if (!confirm) return;
+
+    try {
+      await adminToggleLeaderboardVisibility(user.uid || user.id, willHide);
+      setUserModerationMsg(willHide ? `🙈 ${user.name} is now hidden from leaderboard.` : `👁️ ${user.name} is now visible on leaderboard.`);
+      const updated = await getAllUsers();
+      setUsers(updated);
+    } catch (err) {
+      setUserModerationMsg(`❌ ${err.message}`);
+    }
+  };
+
+  const handleDeleteUserDirect = async (user) => {
+    const confirm = window.confirm(
+      `⚠️ PERMANENT USER PURGE\n\nAre you sure you want to permanently delete:\n- ${user.name} (${user.participantId})\n\nThis will wipe all their holdings, trades, savings, and account permanently!`
+    );
+    if (!confirm) return;
+
+    const typed = window.prompt(`Type "DELETE" to confirm purging ${user.participantId}:`);
+    if (typed !== 'DELETE') {
+      alert('Deletion cancelled.');
+      return;
+    }
+
+    try {
+      await adminDeleteUser(user.uid || user.id);
+      setUserModerationMsg(`🗑️ Participant ${user.name} (${user.participantId}) was permanently deleted.`);
+      const updated = await getAllUsers();
+      setUsers(updated);
+    } catch (err) {
+      setUserModerationMsg(`❌ ${err.message}`);
     }
   };
 
@@ -1015,6 +1168,197 @@ const AdminPage = () => {
                 )}
               </div>
             </div>
+          </div>
+
+          {/* 💥 AI BLACK SWAN MARKET CRASH ENGINE */}
+          <div className="card bg-gradient-to-br from-red-950/40 via-mudra-surface to-amber-950/20 border-2 border-red-500/50 p-5 rounded-2xl shadow-2xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-500/30 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl animate-pulse">💥</span>
+                  <h2 className="text-lg font-black text-red-400 uppercase tracking-wider flex items-center gap-2">
+                    AI Market Crash (Black Swan Event)
+                  </h2>
+                  <span className="bg-red-500/20 text-red-300 border border-red-500/40 text-[10px] font-black px-2 py-0.5 rounded uppercase">
+                    God Disaster Tool
+                  </span>
+                </div>
+                <p className="text-xs text-mudra-muted mt-0.5">
+                  Generates dramatic breaking financial panic news that instantly crashes all 30 equities, gold, silver, and mutual funds — then initiates an organic V-shaped upward recovery.
+                </p>
+              </div>
+
+              {/* Quick Presets */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-bold text-mudra-muted mr-1">Presets:</span>
+                {[
+                  { id: 'black_monday', label: '🩸 Black Monday (-18%)' },
+                  { id: 'flash_crash', label: '⚡ Flash Crash (-12%)' },
+                  { id: 'central_bank', label: '🏛️ Rate Shock (-15%)' },
+                  { id: 'credit_crunch', label: '📉 Sovereign Default (-20%)' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectCrashPreset(p.id)}
+                    className={`text-xs px-2.5 py-1 rounded-lg font-semibold transition-all ${
+                      crashPreset === p.id
+                        ? 'bg-red-600 text-white shadow-lg font-bold shadow-red-600/30'
+                        : 'bg-mudra-bg border border-mudra-border text-mudra-muted hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* News Generation Row */}
+            <div className="grid md:grid-cols-3 gap-4">
+              {/* Left 2 Cols: Headline & Story */}
+              <div className="md:col-span-2 space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-red-300 flex items-center gap-1.5">
+                      <span>📢</span> Breaking Crash News Headline
+                    </label>
+                    <button
+                      type="button"
+                      disabled={crashAiGenerating}
+                      onClick={handleGenerateCrashStory}
+                      className="text-xs text-mudra-gold hover:text-amber-300 font-bold flex items-center gap-1 bg-mudra-gold/10 hover:bg-mudra-gold/20 px-2 py-0.5 rounded border border-mudra-gold/30 transition-all"
+                    >
+                      {crashAiGenerating ? '🤖 AI Writing...' : '🤖 Ask AI to Write Crisis Story'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="input font-semibold text-sm text-red-200 border-red-500/40 focus:border-red-400 bg-black/50"
+                    placeholder="e.g. BREAKING: Panic Sweeps Domestic Exchanges As Apex Liquidity Freezes..."
+                    value={crashHeadline}
+                    onChange={(e) => setCrashHeadline(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-mudra-muted block mb-1">
+                    Detailed Economic Dispatch / Broadcast Body
+                  </label>
+                  <textarea
+                    rows={2}
+                    className="input text-xs text-mudra-muted border-red-500/30 bg-black/40 resize-none"
+                    placeholder="Detailed crisis narrative explaining why the financial sector and commodities are crashing..."
+                    value={crashBody}
+                    onChange={(e) => setCrashBody(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Right Col: Crash Impact Controls */}
+              <div className="space-y-3 bg-black/40 border border-red-500/30 rounded-xl p-3.5">
+                <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center justify-between border-b border-mudra-border/50 pb-1.5">
+                  <span>📉 Plunge Calibration</span>
+                  <span className="text-[10px] text-amber-400 font-mono">Synchronized Shock</span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Equities (All 30 Stocks):</span>
+                      <span className="text-red-400 font-bold">-{crashStockDrop}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="5"
+                      max="40"
+                      step="1"
+                      value={crashStockDrop}
+                      onChange={(e) => setCrashStockDrop(Number(e.target.value))}
+                      className="w-full accent-red-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Commodities (Gold & Silver):</span>
+                      <span className="text-amber-400 font-bold">-{crashCommodityDrop}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="2"
+                      max="30"
+                      step="1"
+                      value={crashCommodityDrop}
+                      onChange={(e) => setCrashCommodityDrop(Number(e.target.value))}
+                      className="w-full accent-amber-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Mutual Funds (NAV):</span>
+                      <span className="text-purple-300 font-bold">-{crashFundDrop}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="2"
+                      max="25"
+                      step="1"
+                      value={crashFundDrop}
+                      onChange={(e) => setCrashFundDrop(Number(e.target.value))}
+                      className="w-full accent-purple-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">V-Recovery Pace:</span>
+                      <span className="text-emerald-400 font-bold">{crashRecoveryTicks} ticks (~{Math.round((crashRecoveryTicks * 30) / 60)} min)</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="10"
+                      max="40"
+                      step="5"
+                      value={crashRecoveryTicks}
+                      onChange={(e) => setCrashRecoveryTicks(Number(e.target.value))}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Execution CTA & Feedback */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-red-500/30">
+              <div className="text-xs text-mudra-muted flex items-center gap-2">
+                <span className="text-amber-400 font-bold">⚠️ Caution:</span>
+                <span>Instantly executes price drop across all assets and posts breaking news story.</span>
+              </div>
+
+              <button
+                type="button"
+                disabled={crashLoading}
+                onClick={handleTriggerCrash}
+                className="btn-red w-full sm:w-auto px-6 py-2.5 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 shadow-xl shadow-red-950/80 border border-red-400/50 rounded-lg"
+              >
+                <span>💥</span>
+                <span>{crashLoading ? 'Executing Market Plunge...' : 'TRIGGER TOTAL MARKET CRASH 🩸'}</span>
+              </button>
+            </div>
+
+            {crashMsg && (
+              <div
+                className={`text-xs rounded-xl p-3 font-semibold flex items-center gap-2 ${
+                  crashMsg.startsWith('💥') || crashMsg.startsWith('✨')
+                    ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
+                    : 'text-red-300 bg-red-950/60 border border-red-500/40'
+                }`}
+              >
+                <span>{crashMsg.startsWith('💥') ? '🚀' : 'ℹ️'}</span>
+                <span>{crashMsg}</span>
+              </div>
+            )}
           </div>
 
           {/* Bottom Grid: Quick Player Calibrator & Realtime Stock Monitor */}
@@ -2162,7 +2506,7 @@ const AdminPage = () => {
                 👥 Registered Players & Testers ({users.filter((u) => u.role !== 'admin').length})
               </h2>
               <p className="text-xs text-mudra-muted">
-                God Admin controls — inspect live portfolio, grant funds, deduct excess profit, or 1-click reset accounts.
+                God Admin controls — inspect live portfolio, grant funds, toggle public leaderboard visibility, or purge accounts.
               </p>
             </div>
             <button
@@ -2172,15 +2516,35 @@ const AdminPage = () => {
               🔄 Refresh List
             </button>
           </div>
+
+          {userModerationMsg && (
+            <div
+              className={`text-xs rounded-lg p-2.5 mb-3 font-semibold flex items-center justify-between ${
+                userModerationMsg.startsWith('❌')
+                  ? 'bg-red-950/60 border border-red-500/40 text-red-300'
+                  : 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300'
+              }`}
+            >
+              <span>{userModerationMsg}</span>
+              <button
+                type="button"
+                onClick={() => setUserModerationMsg('')}
+                className="text-mudra-muted hover:text-white ml-2 text-sm leading-none"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-mudra-muted text-xs border-b border-mudra-border">
                 <tr>
                   <th className="text-left pb-2">Name & Email</th>
                   <th className="text-left pb-2">Participant ID</th>
-                  <th className="text-left pb-2">Type</th>
+                  <th className="text-left pb-2">Status</th>
                   <th className="text-right pb-2">Cash Balance</th>
-                  <th className="text-right pb-2">God Controls</th>
+                  <th className="text-right pb-2">Leaderboard & Moderation Controls</th>
                 </tr>
               </thead>
               <tbody>
@@ -2197,15 +2561,22 @@ const AdminPage = () => {
                       </td>
                       <td className="py-2.5 text-mudra-muted font-mono">{u.participantId || '—'}</td>
                       <td className="py-2.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            (u.participantId || '').startsWith('TRIAL')
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-emerald-500/20 text-emerald-300'
-                          }`}
-                        >
-                          {(u.participantId || '').startsWith('TRIAL') ? 'Tester' : 'Participant'}
-                        </span>
+                        <div className="flex flex-col gap-1 items-start">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              (u.participantId || '').startsWith('TRIAL')
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-emerald-500/20 text-emerald-300'
+                            }`}
+                          >
+                            {(u.participantId || '').startsWith('TRIAL') ? 'Tester' : 'Participant'}
+                          </span>
+                          {u.isHiddenFromLeaderboard && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                              🙈 Hidden
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 text-right font-mono text-mudra-green font-bold">
                         <div className="flex items-center justify-end gap-1">
@@ -2214,12 +2585,36 @@ const AdminPage = () => {
                         </div>
                       </td>
                       <td className="py-2.5 text-right">
-                        <button
-                          onClick={() => setInspectUserId(u.uid || u.id)}
-                          className="btn-outline text-xs py-1 px-3 font-bold text-mudra-gold border-mudra-gold/40 hover:bg-mudra-gold/20"
-                        >
-                          ⚙️ Manage & Calibrate
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setInspectUserId(u.uid || u.id)}
+                            className="btn-outline text-xs py-1 px-2.5 font-bold text-mudra-gold border-mudra-gold/40 hover:bg-mudra-gold/20"
+                            title="Inspect portfolio, holdings, and trades"
+                          >
+                            ⚙️ Inspect
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleLeaderboardVisibility(u)}
+                            className={`text-xs py-1 px-2.5 font-bold rounded-lg border transition-all ${
+                              u.isHiddenFromLeaderboard
+                                ? 'border-emerald-500/40 text-emerald-300 bg-emerald-950/30 hover:bg-emerald-900/40'
+                                : 'border-amber-500/40 text-amber-300 bg-amber-950/30 hover:bg-amber-900/40'
+                            }`}
+                            title={u.isHiddenFromLeaderboard ? 'Unhide from public leaderboard' : 'Hide from public leaderboard'}
+                          >
+                            {u.isHiddenFromLeaderboard ? '👁️ Show' : '🙈 Hide'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUserDirect(u)}
+                            className="text-xs py-1 px-2 font-bold rounded-lg border border-red-500/40 text-red-400 bg-red-950/30 hover:bg-red-900/40"
+                            title="Permanently delete user profile and data"
+                          >
+                            🗑️
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -319,6 +319,76 @@ export const adminResetUserPortfolio = async (userId, targetCash = 200000) => {
   return data;
 };
 
+// ─── ADMIN LEADERBOARD MODERATION & USER PURGE ───────────────────────────────
+export const adminToggleLeaderboardVisibility = async (userId, hide) => {
+  const { data, error } = await supabase.rpc('admin_toggle_leaderboard_visibility', {
+    p_user_id: userId,
+    p_hide: Boolean(hide),
+  });
+
+  if (error) {
+    console.error('adminToggleLeaderboardVisibility error:', error);
+    // Direct fallback if RPC fails or not deployed
+    const { error: directErr } = await supabase
+      .from('profiles')
+      .update({ is_hidden_from_leaderboard: Boolean(hide), updated_at: new Date().toISOString() })
+      .eq('id', userId);
+    if (directErr) throw directErr;
+    return { success: true, is_hidden: Boolean(hide) };
+  }
+  return data;
+};
+
+export const adminDeleteUser = async (userId) => {
+  const { data, error } = await supabase.rpc('admin_delete_user', {
+    p_user_id: userId,
+  });
+
+  if (error) {
+    console.error('adminDeleteUser RPC error:', error);
+    // Direct cascading fallback
+    await supabase.from('trades').delete().eq('user_id', userId);
+    await supabase.from('holdings').delete().eq('user_id', userId);
+    await supabase.from('savings').delete().eq('user_id', userId);
+    await supabase.from('commodity_holdings').delete().eq('user_id', userId);
+    await supabase.from('mf_holdings').delete().eq('user_id', userId);
+    const { error: profErr } = await supabase.from('profiles').delete().eq('id', userId);
+    if (profErr) throw profErr;
+    return { success: true, user_id: userId };
+  }
+  return data;
+};
+
+// ─── ADMIN AI BLACK SWAN MARKET CRASH ─────────────────────────────────────────
+export const adminTriggerMarketCrash = async ({
+  headline,
+  body,
+  stockDropPct = 15.0,
+  commodityDropPct = 8.0,
+  fundDropPct = 6.0,
+  recoveryTicks = 20,
+}) => {
+  const cleanHeadline = String(headline || '').trim();
+  if (!cleanHeadline) {
+    throw new Error('Please provide a breaking crash news headline.');
+  }
+
+  const { data, error } = await supabase.rpc('admin_trigger_market_crash', {
+    p_headline: cleanHeadline,
+    p_body: body || 'Emergency economic broadcast: mass institutional sell-offs trigger an aggressive market-wide correction.',
+    p_stock_drop_pct: Number(stockDropPct) || 15.0,
+    p_commodity_drop_pct: Number(commodityDropPct) || 8.0,
+    p_fund_drop_pct: Number(fundDropPct) || 6.0,
+    p_recovery_ticks: Number(recoveryTicks) || 20,
+  });
+
+  if (error) {
+    console.error('adminTriggerMarketCrash error:', error);
+    throw error;
+  }
+  return data;
+};
+
 // ─── HOLDINGS ─────────────────────────────────────────────────────────────────
 export const getUserHoldings = async (userId) => {
   const { data, error } = await supabase
@@ -503,7 +573,7 @@ export const getUserDetailedPortfolio = async (userId) => {
     mfHoldingsRes,
     tradesRes,
   ] = await Promise.all([
-    supabase.from('profiles').select('id, name, email, participant_id, role, cash, created_at').eq('id', userId).single(),
+    supabase.from('profiles').select('id, name, email, participant_id, role, cash, is_hidden_from_leaderboard, created_at').eq('id', userId).single(),
     supabase.from('holdings').select('id, ticker, quantity, avg_price').eq('user_id', userId).gt('quantity', 0),
     (async () => {
       const p = await supabase.from('stock_prices').select('ticker, current_price');
@@ -632,6 +702,7 @@ export const getUserDetailedPortfolio = async (userId) => {
       email: profile.email,
       participantId: profile.participant_id,
       role: profile.role,
+      isHiddenFromLeaderboard: Boolean(profile.is_hidden_from_leaderboard),
       createdAt: profile.created_at,
     },
     valuation: {
@@ -890,6 +961,7 @@ export const getAllUsers = async () => {
       participantId: u.participant_id,
       cash: Number(u.cash || 0),
       role: u.role,
+      isHiddenFromLeaderboard: Boolean(u.is_hidden_from_leaderboard),
     }));
   }
   return data.map((u) => ({
@@ -899,6 +971,7 @@ export const getAllUsers = async () => {
     participantId: u.participant_id,
     cash: Number(u.cash || 0),
     role: u.role,
+    isHiddenFromLeaderboard: Boolean(u.is_hidden_from_leaderboard),
   }));
 };
 

@@ -3,6 +3,8 @@ import {
   getUserDetailedPortfolio,
   adminUpdateUserCash,
   adminResetUserPortfolio,
+  adminToggleLeaderboardVisibility,
+  adminDeleteUser,
 } from '../supabase/api';
 import MudraIcon from './MudraIcon';
 
@@ -149,6 +151,47 @@ const UserDetailModal = ({ userId, onClose }) => {
     }
   };
 
+  const handleToggleLeaderboard = async () => {
+    const willHide = !profile.isHiddenFromLeaderboard;
+    const confirmMsg = willHide
+      ? `Hide ${profile.name} (${profile.participantId}) from the public leaderboard? Other participants will no longer see this user.`
+      : `Make ${profile.name} (${profile.participantId}) visible on the public leaderboard again?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setFundActionLoading(true);
+    setFundMsg('');
+    try {
+      await adminToggleLeaderboardVisibility(userId, willHide);
+      setFundMsg(willHide ? '🙈 Hidden from public leaderboard!' : '👁️ Visible on public leaderboard!');
+      await reloadData();
+    } catch (err) {
+      setFundMsg(`❌ ${err.message}`);
+    } finally {
+      setFundActionLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    const confirmMsg = `⚠️ DANGER ZONE: PERMANENT USER PURGE\n\nAre you sure you want to permanently delete:\n- Name: ${profile.name}\n- Participant ID: ${profile.participantId}\n- Email: ${profile.email}\n\nThis will DELETE all trades, holdings, FDs, and account credentials permanently. This cannot be undone!`;
+    if (!window.confirm(confirmMsg)) return;
+    const secondConfirm = window.prompt(`Type "DELETE ${profile.participantId}" to confirm permanent purge:`);
+    if (secondConfirm !== `DELETE ${profile.participantId}`) {
+      alert('Deletion cancelled. Confirmation text did not match.');
+      return;
+    }
+
+    setFundActionLoading(true);
+    setFundMsg('');
+    try {
+      await adminDeleteUser(userId);
+      alert(`✅ Participant ${profile.name} (${profile.participantId}) has been permanently deleted.`);
+      onClose();
+    } catch (err) {
+      setFundMsg(`❌ ${err.message}`);
+      setFundActionLoading(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div className="card w-full max-w-4xl max-h-[92vh] flex flex-col border-mudra-accent/40 bg-mudra-surface/95 shadow-2xl p-0 overflow-hidden relative">
@@ -175,6 +218,11 @@ const UserDetailModal = ({ userId, onClose }) => {
                 >
                   {profile.role === 'admin' ? 'God Admin' : 'Official Participant'}
                 </span>
+                {profile.isHiddenFromLeaderboard && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    🙈 Hidden from Leaderboard
+                  </span>
+                )}
               </div>
               <div className="text-xs text-mudra-muted mt-1 flex items-center gap-2 flex-wrap">
                 <span>{profile.email || 'No email'}</span>
@@ -348,6 +396,49 @@ const UserDetailModal = ({ userId, onClose }) => {
                       - Deduct
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* God Admin Moderation: Leaderboard Visibility & Account Purge */}
+              <div className="card bg-red-950/20 border-red-500/30 p-4 rounded-xl space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">🛡️</span>
+                    <div>
+                      <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                        Leaderboard Visibility & User Purge
+                      </h4>
+                      <p className="text-[11px] text-mudra-muted">
+                        Hide participant from public leaderboard or permanently delete account from database.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    disabled={fundActionLoading}
+                    onClick={handleToggleLeaderboard}
+                    className={`btn-outline text-xs px-3.5 py-1.5 font-bold flex items-center gap-1.5 rounded-lg ${
+                      profile.isHiddenFromLeaderboard
+                        ? 'border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/20'
+                        : 'border-amber-500/50 text-amber-300 hover:bg-amber-500/20'
+                    }`}
+                  >
+                    {profile.isHiddenFromLeaderboard
+                      ? '👁️ Unhide (Show on Public Leaderboard)'
+                      : '🙈 Hide from Public Leaderboard'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={fundActionLoading}
+                    onClick={handleDeleteUser}
+                    className="btn-outline text-xs px-3.5 py-1.5 font-bold border-red-500/60 text-red-400 hover:bg-red-500/20 flex items-center gap-1.5 rounded-lg"
+                  >
+                    🗑️ Permanently Delete User Profile
+                  </button>
                 </div>
               </div>
 
