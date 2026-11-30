@@ -15,6 +15,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
   const [enableLimits, setEnableLimits] = useState(false);
   const [stopLossPrice, setStopLossPrice] = useState('');
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
+  const [limitQuantity, setLimitQuantity] = useState('');
   const [eventConfig, setEventConfig] = useState(null);
   const isSubmittingRef = useRef(false);
 
@@ -39,6 +40,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
         setEnableLimits(true);
         if (active.stopLoss) setStopLossPrice(active.stopLoss.toString());
         if (active.takeProfit) setTakeProfitPrice(active.takeProfit.toString());
+        if (active.quantity) setLimitQuantity(active.quantity.toString());
       }
     }
   }, [user, stock?.ticker]);
@@ -130,12 +132,22 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
 
       // Save or update active limits if enabled
       if (enableLimits && (stopLossPrice || takeProfitPrice)) {
-        setUserLimit(currentUserId, stock.ticker, {
-          stopLoss: stopLossPrice,
-          takeProfit: takeProfitPrice,
-          quantity: type === 'buy' ? holdingQty + cleanQty : Math.max(0, holdingQty - cleanQty),
-          entryPrice: tradeResult?.price || stock.currentPrice,
-        });
+        const postTradeHolding = type === 'buy' ? holdingQty + cleanQty : Math.max(0, holdingQty - cleanQty);
+        const parsedLimitQty = parseInt(limitQuantity, 10);
+        const finalLimitQty =
+          !isNaN(parsedLimitQty) && parsedLimitQty > 0
+            ? postTradeHolding > 0
+              ? Math.min(parsedLimitQty, postTradeHolding)
+              : parsedLimitQty
+            : postTradeHolding;
+        if (finalLimitQty > 0) {
+          setUserLimit(currentUserId, stock.ticker, {
+            stopLoss: stopLossPrice,
+            takeProfit: takeProfitPrice,
+            quantity: finalLimitQty,
+            entryPrice: tradeResult?.price || stock.currentPrice,
+          });
+        }
       }
 
       const execPrice = tradeResult?.price || stock.currentPrice;
@@ -364,6 +376,10 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
                   if (e.target.checked) {
                     if (!stopLossPrice) setStopLossPrice((currentPrice * 0.95).toFixed(2));
                     if (!takeProfitPrice) setTakeProfitPrice((currentPrice * 1.15).toFixed(2));
+                    if (!limitQuantity) {
+                      const estQty = type === 'buy' ? holdingQty + validQty : Math.max(1, holdingQty);
+                      setLimitQuantity(String(Math.max(1, estQty)));
+                    }
                   }
                 }}
                 className="w-4 h-4 rounded accent-mudra-gold cursor-pointer"
@@ -450,6 +466,45 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
                 </div>
                 <p className="text-[10px] text-mudra-muted">
                   Auto-sells shares if price climbs to or above 🪙{takeProfitPrice || '...'}
+                </p>
+              </div>
+
+              {/* Number of Shares to Auto-Sell */}
+              <div className="space-y-1 pt-1 border-t border-mudra-border/30">
+                <div className="flex justify-between items-center">
+                  <span className="text-mudra-gold font-semibold flex items-center gap-1">
+                    <span>🔢</span> Shares to Auto-Sell
+                  </span>
+                  <span className="text-[10px] text-mudra-muted font-mono">
+                    After trade: {type === 'buy' ? holdingQty + validQty : Math.max(0, holdingQty - validQty)} held
+                  </span>
+                </div>
+                <div className="flex gap-1.5 items-center">
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="Shares qty..."
+                    value={limitQuantity}
+                    onChange={(e) => setLimitQuantity(e.target.value)}
+                    className="input text-xs font-mono py-1.5 px-2.5 flex-1"
+                  />
+                  {[
+                    { label: '50%', val: Math.max(1, Math.floor((type === 'buy' ? holdingQty + validQty : Math.max(1, holdingQty)) * 0.5)) },
+                    { label: 'All', val: Math.max(1, type === 'buy' ? holdingQty + validQty : Math.max(1, holdingQty)) },
+                  ].map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      onClick={() => setLimitQuantity(String(btn.val))}
+                      className="text-[11px] px-2.5 py-1.5 rounded bg-amber-950/40 border border-amber-500/30 text-amber-300 hover:bg-amber-900/50 font-mono font-bold"
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-mudra-muted">
+                  Only this many shares will be auto-sold when Stop Loss or Take Profit triggers.
                 </p>
               </div>
             </div>

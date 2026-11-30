@@ -13,6 +13,7 @@ import {
   updateUserName,
   autoProcessMaturedSavings,
   withdrawSavings,
+  getUserTradeHistory,
 } from '../supabase/api';
 import { getUserLimits, setUserLimit, clearUserLimit } from '../engine/limitOrderEngine';
 import TradeModal from '../components/TradeModal';
@@ -50,6 +51,8 @@ const PortfolioPage = () => {
   const [limitModalStock, setLimitModalStock] = useState(null);
   const [editSL, setEditSL] = useState('');
   const [editTP, setEditTP] = useState('');
+  const [editLimitQty, setEditLimitQty] = useState('');
+  const [tradeHistory, setTradeHistory] = useState([]);
 
   // Name Editing State
   const [isEditingName, setIsEditingName] = useState(false);
@@ -76,8 +79,13 @@ const PortfolioPage = () => {
     const matureInterval = setInterval(() => autoProcessMaturedSavings(userId), 10000);
 
     const onLimitsUpdated = () => setUserLimits(getUserLimits(userId));
+    const refreshTrades = () => getUserTradeHistory(userId).then((rows) => setTradeHistory(rows || []));
+    refreshTrades();
+
     window.addEventListener('mudra-limits-updated', onLimitsUpdated);
     window.addEventListener('mudra-limits-executed', onLimitsUpdated);
+    window.addEventListener('mudra-trade-executed', refreshTrades);
+    window.addEventListener('mudra-limits-executed', refreshTrades);
 
     const unsub1 = subscribeHoldings(userId, setHoldings);
     const unsub2 = subscribeStocks((data) => {
@@ -117,6 +125,8 @@ const PortfolioPage = () => {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('mudra-limits-updated', onLimitsUpdated);
       window.removeEventListener('mudra-limits-executed', onLimitsUpdated);
+      window.removeEventListener('mudra-trade-executed', refreshTrades);
+      window.removeEventListener('mudra-limits-executed', refreshTrades);
       unsub1?.();
       unsub7?.();
     };
@@ -495,6 +505,7 @@ const PortfolioPage = () => {
                                 setLimitModalStock(h);
                                 setEditSL(limit?.stopLoss ? limit.stopLoss.toString() : '');
                                 setEditTP(limit?.takeProfit ? limit.takeProfit.toString() : '');
+                                setEditLimitQty(String(limit?.quantity || h.quantity));
                               }}
                               className="text-[10px] font-mono px-2 py-1 rounded bg-amber-950/40 border border-amber-500/40 text-amber-300 hover:bg-amber-900/60 transition-all font-bold block mx-auto text-left"
                             >
@@ -508,6 +519,7 @@ const PortfolioPage = () => {
                                 setLimitModalStock(h);
                                 setEditSL((h.currentPrice * 0.95).toFixed(2));
                                 setEditTP((h.currentPrice * 1.15).toFixed(2));
+                                setEditLimitQty(String(h.quantity));
                               }}
                               className="text-[11px] text-mudra-muted hover:text-mudra-gold hover:underline font-semibold"
                             >
@@ -623,6 +635,7 @@ const PortfolioPage = () => {
                           setLimitModalStock(h);
                           setEditSL(limit?.stopLoss ? limit.stopLoss.toString() : (h.currentPrice * 0.95).toFixed(2));
                           setEditTP(limit?.takeProfit ? limit.takeProfit.toString() : (h.currentPrice * 1.15).toFixed(2));
+                          setEditLimitQty(String(limit?.quantity || h.quantity));
                         }}
                         className="text-xs text-mudra-accent font-bold hover:underline"
                       >
@@ -785,6 +798,76 @@ const PortfolioPage = () => {
         </div>
       </div>
 
+      {/* ── Past Trade History (Student View) ── */}
+      <div className="card mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-bold text-white flex items-center gap-1.5 text-sm">
+            <span>📜</span> Past Trade History ({tradeHistory.length})
+          </h3>
+          <span className="text-[11px] text-mudra-muted">Latest 100 trades</span>
+        </div>
+        {tradeHistory.length === 0 ? (
+          <div className="text-center py-6 text-mudra-muted text-xs">
+            No trades executed yet. Place a buy or sell order in the Market to see your history here.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-mudra-muted border-b border-mudra-border/60 text-[11px] uppercase">
+                  <th className="text-left py-2 pr-2">Time</th>
+                  <th className="text-left py-2 px-2">Asset</th>
+                  <th className="text-center py-2 px-2">Type</th>
+                  <th className="text-right py-2 px-2">Qty</th>
+                  <th className="text-right py-2 px-2">Price</th>
+                  <th className="text-right py-2 pl-2">Total Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-mudra-border/30">
+                {tradeHistory.map((t) => {
+                  const isBuy = String(t.type).toLowerCase() === 'buy' || String(t.type).toLowerCase() === 'invest';
+                  return (
+                    <tr key={t.id} className="hover:bg-mudra-bg/40">
+                      <td className="py-2 pr-2 text-mudra-muted whitespace-nowrap">
+                        {t.created_at
+                          ? new Date(t.created_at).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '—'}
+                      </td>
+                      <td className="py-2 px-2 font-mono font-bold text-white">{t.ticker}</td>
+                      <td className="py-2 px-2 text-center">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            isBuy
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-red-500/20 text-red-300 border border-red-500/30'
+                          }`}
+                        >
+                          {t.type}
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-white">
+                        {Number(t.quantity || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-mudra-muted">
+                        🪙{Number(t.price || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2 pl-2 text-right font-mono font-bold text-white">
+                        🪙{Number(t.total_value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {selectedStock && (
         <TradeModal
           stock={selectedStock}
@@ -893,6 +976,42 @@ const PortfolioPage = () => {
               <p className="text-[10px] text-mudra-muted">Auto-sells if price rises to or above this target.</p>
             </div>
 
+            {/* Number of Shares to Auto-Sell */}
+            <div className="space-y-1 text-xs pt-1 border-t border-mudra-border/40">
+              <div className="flex justify-between items-center">
+                <span className="text-mudra-gold font-semibold flex items-center gap-1">
+                  <span>🔢</span> Shares to Auto-Sell
+                </span>
+                <span className="text-[10px] text-mudra-muted font-mono">
+                  Held: {limitModalStock.quantity}
+                </span>
+              </div>
+              <div className="flex gap-1.5 items-center">
+                <input
+                  type="number"
+                  min="1"
+                  max={limitModalStock.quantity}
+                  step="1"
+                  value={editLimitQty}
+                  onChange={(e) => setEditLimitQty(e.target.value)}
+                  className="input text-xs font-mono py-1.5 px-2.5 flex-1"
+                />
+                {[
+                  { label: '50%', val: Math.max(1, Math.floor(limitModalStock.quantity * 0.5)) },
+                  { label: 'All', val: limitModalStock.quantity },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    onClick={() => setEditLimitQty(String(btn.val))}
+                    className="text-[11px] px-2.5 py-1.5 rounded bg-amber-950/40 border border-amber-500/30 text-amber-300 hover:bg-amber-900/50 font-mono font-bold"
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Action buttons */}
             <div className="flex gap-2 pt-2 border-t border-mudra-border/60">
               <button
@@ -908,10 +1027,15 @@ const PortfolioPage = () => {
               <button
                 type="button"
                 onClick={() => {
+                  const parsedQty = parseInt(editLimitQty, 10);
+                  const finalQty =
+                    !isNaN(parsedQty) && parsedQty > 0
+                      ? Math.min(parsedQty, limitModalStock.quantity)
+                      : limitModalStock.quantity;
                   setUserLimit(userId, limitModalStock.ticker, {
                     stopLoss: editSL,
                     takeProfit: editTP,
-                    quantity: limitModalStock.quantity,
+                    quantity: finalQty,
                     entryPrice: limitModalStock.currentPrice,
                   });
                   setLimitModalStock(null);
