@@ -92,6 +92,8 @@ const MarketPage = () => {
                   ? `Scheduled to start at ${new Date(eventConfig.startDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
                   : eventConfig.endDate && new Date() > new Date(eventConfig.endDate)
                   ? `Market closed at ${new Date(eventConfig.endDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+                  : eventConfig.closeStartTime && eventConfig.closeEndTime
+                  ? `Market is closed for scheduled off-hours (${eventConfig.closeStartTime} – ${eventConfig.closeEndTime} IST).`
                   : 'Trading and automated ticks are currently paused.'}
               </p>
             </div>

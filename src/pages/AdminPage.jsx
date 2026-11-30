@@ -126,6 +126,8 @@ const AdminPage = () => {
   // Event & Master Market Control
   const [eventStart, setEventStart] = useState('');
   const [eventEnd, setEventEnd] = useState('');
+  const [closeStartTime, setCloseStartTime] = useState('');
+  const [closeEndTime, setCloseEndTime] = useState('');
   const [autoSchedule, setAutoSchedule] = useState(true);
   const [eventConfig, setEventConfig] = useState(null);
   const [powerToggling, setPowerToggling] = useState(false);
@@ -171,6 +173,8 @@ const AdminPage = () => {
       setEventConfig(cfg);
       setEventStart((prev) => prev || toLocalInputValue(cfg.startDate));
       setEventEnd((prev) => prev || toLocalInputValue(cfg.endDate));
+      setCloseStartTime((prev) => prev || cfg.closeStartTime || '');
+      setCloseEndTime((prev) => prev || cfg.closeEndTime || '');
       if (typeof cfg.autoSchedule === 'boolean') setAutoSchedule(cfg.autoSchedule);
     });
     getAllUsers().then(setUsers);
@@ -634,6 +638,8 @@ const AdminPage = () => {
         startDate: eventStart ? new Date(eventStart).toISOString() : null,
         endDate: eventEnd ? new Date(eventEnd).toISOString() : null,
         autoSchedule,
+        closeStartTime: closeStartTime || null,
+        closeEndTime: closeEndTime || null,
       });
       setEventMsg('✅ Calendar schedule & market config saved!');
       if (res) {
@@ -645,6 +651,8 @@ const AdminPage = () => {
           startDate: res.start_date,
           endDate: res.end_date,
           autoSchedule: res.auto_schedule,
+          closeStartTime: res.close_start_time || '',
+          closeEndTime: res.close_end_time || '',
         }));
       }
     } catch (err) {
@@ -743,7 +751,11 @@ const AdminPage = () => {
               <button
                 type="button"
                 onClick={async () => {
-                  await runPriceCycle();
+                  const ok = await runPriceCycle();
+                  if (!ok) {
+                    alert('🛑 Market is currently CLOSED (or cooldown active). Turn ON the market first!');
+                    return;
+                  }
                   setLastCycle(new Date());
                   alert('⚡ Market tick executed!');
                 }}
@@ -2605,6 +2617,34 @@ const AdminPage = () => {
                 />
               </div>
 
+              {/* Daily Scheduled Close Window (IST) */}
+              <div className="p-3 rounded-xl bg-mudra-bg border border-mudra-border/80 space-y-2">
+                <div className="text-xs font-bold text-white">⏰ Daily Closed Window (IST)</div>
+                <p className="text-[11px] text-mudra-muted">
+                  Set a time range during which the market automatically stays closed every day (e.g. 22:00 to 09:00 or 13:00 to 14:00).
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-mudra-muted block mb-1">Close From</label>
+                    <input
+                      type="time"
+                      className="input text-xs"
+                      value={closeStartTime}
+                      onChange={(e) => setCloseStartTime(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-mudra-muted block mb-1">Reopen At</label>
+                    <input
+                      type="time"
+                      className="input text-xs"
+                      value={closeEndTime}
+                      onChange={(e) => setCloseEndTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <label className="flex items-center gap-2.5 text-xs text-white cursor-pointer select-none py-1">
                 <input
                   type="checkbox"
@@ -2619,17 +2659,19 @@ const AdminPage = () => {
                 <button type="button" onClick={handleSetEvent} className="btn-primary flex-1">
                   Save Event Config
                 </button>
-                {(eventStart || eventEnd) && (
+                {(eventStart || eventEnd || closeStartTime || closeEndTime) && (
                   <button
                     type="button"
                     onClick={() => {
                       setEventStart('');
                       setEventEnd('');
+                      setCloseStartTime('');
+                      setCloseEndTime('');
                     }}
                     className="btn-outline px-3 text-xs"
-                    title="Clear start & end dates"
+                    title="Clear start, end & daily close times"
                   >
-                    Clear Dates
+                    Clear Times
                   </button>
                 )}
               </div>

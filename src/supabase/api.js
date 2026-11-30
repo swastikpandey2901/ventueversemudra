@@ -916,6 +916,22 @@ const normalizeNews = (n) => ({
 });
 
 // ─── EVENT CONFIG ─────────────────────────────────────────────────────────────
+const getIstHHMM = () => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const h = parts.find((p) => p.type === 'hour')?.value || '00';
+    const m = parts.find((p) => p.type === 'minute')?.value || '00';
+    return `${h}:${m}`;
+  } catch {
+    return null;
+  }
+};
+
 export const computeMarketIsOpen = (cfg) => {
   if (!cfg) return false;
   if (cfg.isActive === false || cfg.isPaused === true) return false;
@@ -931,6 +947,20 @@ export const computeMarketIsOpen = (cfg) => {
       const endMs = new Date(cfg.endDate).getTime();
       if (!isNaN(endMs) && now > endMs) return false;
     }
+
+    // Daily Scheduled Close Window (IST)
+    const cs = (cfg.closeStartTime || '').trim().slice(0, 5);
+    const ce = (cfg.closeEndTime || '').trim().slice(0, 5);
+    if (cs && ce && cs !== ce) {
+      const cur = getIstHHMM();
+      if (cur) {
+        if (cs < ce) {
+          if (cur >= cs && cur < ce) return false;
+        } else {
+          if (cur >= cs || cur < ce) return false;
+        }
+      }
+    }
   }
   return true;
 };
@@ -942,24 +972,27 @@ const formatEventConfig = (data) => {
     isActive: data.is_active,
     isPaused: data.is_paused,
     autoSchedule: data.auto_schedule !== false,
+    closeStartTime: data.close_start_time ? String(data.close_start_time).slice(0, 5) : '',
+    closeEndTime: data.close_end_time ? String(data.close_end_time).slice(0, 5) : '',
   };
   return { ...base, isOpen: computeMarketIsOpen(base) };
 };
 
 export const subscribeEvent = (callback) => {
-  let latestData = null;
+  const fetchEvent = () => {
+    supabase
+      .from('event_config')
+      .select('*')
+      .eq('id', 'main')
+      .single()
+      .then(({ data }) => {
+        if (data) {
+          callback(formatEventConfig(data));
+        }
+      });
+  };
 
-  supabase
-    .from('event_config')
-    .select('*')
-    .eq('id', 'main')
-    .single()
-    .then(({ data }) => {
-      if (data) {
-        latestData = data;
-        callback(formatEventConfig(data));
-      }
-    });
+  fetchEvent();
 
   const channel = supabase
     .channel(`event-config-${randId()}`)
@@ -973,18 +1006,16 @@ export const subscribeEvent = (callback) => {
       },
       (payload) => {
         if (payload.new) {
-          latestData = payload.new;
           callback(formatEventConfig(payload.new));
         }
       }
     )
     .subscribe();
 
-  // Re-evaluate calendar start/end boundaries every 5s
+  // Poll every 5s so manual ON/OFF & scheduled close windows sync across all open tabs
   const timer = setInterval(() => {
-    if (latestData) {
-      callback(formatEventConfig(latestData));
-    }
+    if (typeof document !== 'undefined' && document.hidden) return;
+    fetchEvent();
   }, 5000);
 
   return () => {
@@ -1007,6 +1038,8 @@ export const adminSetMarketEventConfig = async ({
   startDate = null,
   endDate = null,
   autoSchedule = true,
+  closeStartTime = null,
+  closeEndTime = null,
 }) => {
   const { data, error } = await supabase.rpc('admin_set_market_status', {
     p_is_active: Boolean(isActive),
@@ -1014,6 +1047,8 @@ export const adminSetMarketEventConfig = async ({
     p_start_date: startDate || null,
     p_end_date: endDate || null,
     p_auto_schedule: Boolean(autoSchedule),
+    p_close_start_time: closeStartTime || null,
+    p_close_end_time: closeEndTime || null,
   });
   if (error) throw error;
   return data;

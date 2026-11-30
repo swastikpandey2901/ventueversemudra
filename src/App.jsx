@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
@@ -15,7 +15,7 @@ import FinancePage from './pages/FinancePage';
 import { runAutonomousCycleIfNeeded } from './engine/priceEngine';
 import { checkAutonomousNewsDropIfNeeded } from './engine/newsEngine';
 import { checkAndExecuteLimitOrders, getUserLimits } from './engine/limitOrderEngine';
-import { getAllStocks, getCachedStocks, autoProcessMaturedSavings } from './supabase/api';
+import { getAllStocks, getCachedStocks, autoProcessMaturedSavings, subscribeEvent } from './supabase/api';
 import NameSetupModal from './components/NameSetupModal';
 
 const ProtectedRoute = ({ children }) => {
@@ -34,20 +34,38 @@ const AdminRoute = ({ children }) => {
 
 const AppRoutes = () => {
   const { user, userData, refreshUserData } = useAuth();
+  const isMarketOpenRef = useRef(false);
+
+  useEffect(() => {
+    const unsub = subscribeEvent((cfg) => {
+      if (!cfg) return;
+      const wasOpen = isMarketOpenRef.current;
+      isMarketOpenRef.current = Boolean(cfg.isOpen);
+      // When Admin turns the market ON, trigger an immediate tick right away
+      if (!wasOpen && cfg.isOpen) {
+        runAutonomousCycleIfNeeded();
+      }
+    });
+    return () => unsub?.();
+  }, []);
 
   useEffect(() => {
     // Market, News, Limit Orders & FD Maturity: Autonomous background heartbeat every 10s
     const runHeartbeat = async () => {
-      runAutonomousCycleIfNeeded();
-      checkAutonomousNewsDropIfNeeded();
+      if (isMarketOpenRef.current) {
+        runAutonomousCycleIfNeeded();
+        checkAutonomousNewsDropIfNeeded();
+      }
 
       const currentUserId = user?.id || user?.uid;
       if (currentUserId) {
-        const limits = getUserLimits(currentUserId);
-        if (Object.keys(limits).length > 0) {
-          const cached = getCachedStocks();
-          const stocks = cached.length > 0 ? cached : await getAllStocks();
-          checkAndExecuteLimitOrders(stocks, currentUserId, userData?.name);
+        if (isMarketOpenRef.current) {
+          const limits = getUserLimits(currentUserId);
+          if (Object.keys(limits).length > 0) {
+            const cached = getCachedStocks();
+            const stocks = cached.length > 0 ? cached : await getAllStocks();
+            checkAndExecuteLimitOrders(stocks, currentUserId, userData?.name);
+          }
         }
 
         // Auto-credit any matured Fixed Deposits / Savings back to user's cash account
