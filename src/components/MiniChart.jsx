@@ -13,7 +13,8 @@ const MiniChart = ({ data, isUp }) => {
   const minP = Math.min(...rawPrices);
   const maxP = Math.max(...rawPrices);
   const spread = maxP - minP;
-  const pad = Math.max(spread * 0.2, minP * 0.005, 0.05);
+  // Pure spread-based padding so even tight ranges fill ~80% of the vertical height on mobile
+  const pad = spread > 0 ? Math.max(spread * 0.12, 0.01) : Math.max(minP * 0.001, 0.05);
   const yDomain = [parseFloat((minP - pad).toFixed(2)), parseFloat((maxP + pad).toFixed(2))];
 
   const chartData = rawPrices.map(price => ({ price }));

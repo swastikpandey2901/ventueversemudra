@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -14,7 +14,26 @@ import {
 const StockChart = ({ data, startPrice, userTrades = [] }) => {
   const [chartType, setChartType] = useState('candles'); // 'area' | 'candles'
   const [hoveredCandle, setHoveredCandle] = useState(null);
+  const [containerWidth, setContainerWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 800
+  );
   const containerRef = useRef(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect?.width) {
+          setContainerWidth(entry.contentRect.width);
+        }
+      }
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  const isMobile = containerWidth < 560;
 
   // Ensure we always have at least 2 points so the chart never breaks or blanks out
   const validData = useMemo(() => {
@@ -129,8 +148,9 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
   const isUp = lastPrice >= (startPrice || candles[0]?.open || lastPrice);
   const themeColor = isUp ? '#10b981' : '#ef4444';
 
-  // Active trading display window (last 40 candles for both Line/Area and Candlestick modes)
-  const displayCandles = candles.slice(-40);
+  // Active trading display window: 22 candles on mobile for clear bodies/wicks, 40 on desktop
+  const visibleCount = isMobile ? 22 : 40;
+  const displayCandles = candles.slice(-visibleCount);
   const activeCandles = displayCandles;
   const candleLows = activeCandles.map((c) => c.low).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
   const candleHighs = activeCandles.map((c) => c.high).filter((v) => typeof v === 'number' && !isNaN(v) && v > 0);
@@ -140,17 +160,17 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
 
   // Pure dynamic candle padding: ensures candles fill the vertical height with clear bodies and visible wicks
   const rawSpread = maxP - minP;
-  const pad = Math.max(rawSpread * 0.18, minP * 0.004, 0.1);
+  const pad = rawSpread > 0 ? Math.max(rawSpread * 0.12, 0.02) : Math.max(minP * 0.001, 0.1);
   const yMin = Math.max(0, parseFloat((minP - pad).toFixed(2)));
   const yMax = parseFloat((maxP + pad).toFixed(2));
 
-  // Candlestick SVG geometry
-  const width = 800;
-  const height = 280;
-  const padTop = 20;
-  const padBottom = 30;
-  const padLeft = 10;
-  const padRight = 65;
+  // Candlestick SVG geometry matched to container width so mobile never squishes text/candles
+  const width = isMobile ? Math.max(320, Math.round(containerWidth)) : 800;
+  const height = isMobile ? 260 : 280;
+  const padTop = 18;
+  const padBottom = 28;
+  const padLeft = 8;
+  const padRight = isMobile ? 52 : 65;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
 
@@ -236,7 +256,7 @@ const StockChart = ({ data, startPrice, userTrades = [] }) => {
         {chartType === 'area' ? (
           /* Recharts Line/Area Mode */
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={enrichedCandles.slice(-40)} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
+            <AreaChart data={enrichedCandles.slice(-visibleCount)} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
               <defs>
                 <linearGradient id="fullGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={themeColor} stopOpacity={0.25} />
