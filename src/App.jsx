@@ -15,7 +15,7 @@ import FinancePage from './pages/FinancePage';
 import { runAutonomousCycleIfNeeded } from './engine/priceEngine';
 import { checkAutonomousNewsDropIfNeeded } from './engine/newsEngine';
 import { checkAndExecuteLimitOrders, getUserLimits } from './engine/limitOrderEngine';
-import { getAllStocks, getCachedStocks } from './supabase/api';
+import { getAllStocks, getCachedStocks, autoProcessMaturedSavings } from './supabase/api';
 import NameSetupModal from './components/NameSetupModal';
 
 const ProtectedRoute = ({ children }) => {
@@ -33,10 +33,10 @@ const AdminRoute = ({ children }) => {
 };
 
 const AppRoutes = () => {
-  const { user, userData } = useAuth();
+  const { user, userData, refreshUserData } = useAuth();
 
   useEffect(() => {
-    // Market, News & Limit Orders: Autonomous background heartbeat every 20s
+    // Market, News, Limit Orders & FD Maturity: Autonomous background heartbeat every 10s
     const runHeartbeat = async () => {
       runAutonomousCycleIfNeeded();
       checkAutonomousNewsDropIfNeeded();
@@ -49,11 +49,17 @@ const AppRoutes = () => {
           const stocks = cached.length > 0 ? cached : await getAllStocks();
           checkAndExecuteLimitOrders(stocks, currentUserId, userData?.name);
         }
+
+        // Auto-credit any matured Fixed Deposits / Savings back to user's cash account
+        const paid = await autoProcessMaturedSavings(currentUserId);
+        if (paid && paid.length > 0) {
+          refreshUserData?.();
+        }
       }
     };
 
     runHeartbeat();
-    const interval = setInterval(runHeartbeat, 20000);
+    const interval = setInterval(runHeartbeat, 10000);
     return () => clearInterval(interval);
   }, [user, userData?.name]);
 

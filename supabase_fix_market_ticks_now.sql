@@ -55,9 +55,9 @@ BEGIN
   v_now_ms := (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT;
   v_last_tick_ms := COALESCE((EXTRACT(EPOCH FROM v_cfg.updated_at) * 1000)::BIGINT, 0);
 
-  -- 15-second cooldown (aligns cleanly with 20s client heartbeat without skipping every other cycle)
-  IF (v_now_ms - v_last_tick_ms) < 15000 THEN
-    RETURN jsonb_build_object('success', false, 'reason', 'cooldown_active', 'remaining_ms', 15000 - (v_now_ms - v_last_tick_ms));
+  -- 8-second cooldown (aligns cleanly with 10s client heartbeat for fast live market ticks)
+  IF (v_now_ms - v_last_tick_ms) < 8000 THEN
+    RETURN jsonb_build_object('success', false, 'reason', 'cooldown_active', 'remaining_ms', 8000 - (v_now_ms - v_last_tick_ms));
   END IF;
 
   IF v_cfg.crash_recovery_ticks > 0 THEN
@@ -137,17 +137,40 @@ BEGIN
     WHERE ticker = v_stock.ticker;
   END LOOP;
 
-  IF v_recovery_active THEN
+  -- Update Commodities (Gold & Silver) on EVERY tick so they move live
+  FOR v_stock IN SELECT symbol AS ticker, current_price, price_history FROM public.commodities LOOP
+    v_new_price := ROUND(GREATEST(10.0, v_stock.current_price * (1.0 + ((random() - 0.48) * 0.008) + (CASE WHEN v_recovery_active THEN 0.004 ELSE 0.0 END)))::NUMERIC, 2);
+    v_history := COALESCE(v_stock.price_history, '[]'::jsonb);
+    IF jsonb_array_length(v_history) >= 100 THEN
+      v_history := v_history - 0;
+    END IF;
+    v_history := v_history || jsonb_build_array(jsonb_build_object('price', v_new_price, 'timestamp', v_now_ms));
+
     UPDATE public.commodities
     SET
-      current_price = ROUND((current_price * (1.0 + random() * 0.005 + 0.003))::NUMERIC, 2),
-      updated_at = NOW();
+      previous_price = current_price,
+      current_price = v_new_price,
+      price_history = v_history,
+      updated_at = NOW()
+    WHERE symbol = v_stock.ticker;
+  END LOOP;
+
+  -- Update Mutual Funds NAV on EVERY tick
+  FOR v_stock IN SELECT id AS ticker, nav AS current_price, daily_return_rate AS liquidity_factor, price_history FROM public.mutual_funds LOOP
+    v_new_price := ROUND(GREATEST(1.0, v_stock.current_price * (1.0 + (COALESCE(v_stock.liquidity_factor, 0.005) / 100.0) + ((random() - 0.42) * 0.001) + (CASE WHEN v_recovery_active THEN 0.003 ELSE 0.0 END)))::NUMERIC, 3);
+    v_history := COALESCE(v_stock.price_history, '[]'::jsonb);
+    IF jsonb_array_length(v_history) >= 100 THEN
+      v_history := v_history - 0;
+    END IF;
+    v_history := v_history || jsonb_build_array(jsonb_build_object('price', v_new_price, 'timestamp', v_now_ms));
 
     UPDATE public.mutual_funds
     SET
-      nav = ROUND((nav * (1.0 + random() * 0.004 + 0.002))::NUMERIC, 2),
-      updated_at = NOW();
-  END IF;
+      nav = v_new_price,
+      price_history = v_history,
+      updated_at = NOW()
+    WHERE id = v_stock.ticker;
+  END LOOP;
 
   PERFORM public.refresh_market_snapshot();
 
