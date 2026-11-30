@@ -9,10 +9,6 @@ import {
   publishNews,
   deleteNews,
   getAllUsers,
-  getShopItems,
-  addShopItem,
-  deleteShopItem,
-  getAllPurchases,
   getCommodities,
   getMutualFunds,
   adminUpdateUserCash,
@@ -128,17 +124,7 @@ const AdminPage = () => {
   const [eventStart, setEventStart] = useState('');
   const [eventEnd, setEventEnd] = useState('');
 
-  // Shop & Finance Admin State
-  const [shopItems, setShopItems] = useState([]);
-  const [purchases, setPurchases] = useState([]);
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemPrice, setNewItemPrice] = useState('');
-  const [newItemQty, setNewItemQty] = useState('10');
-  const [newItemCategory, setNewItemCategory] = useState('shopping');
-  const [newItemDesc, setNewItemDesc] = useState('');
-  const [newItemImg, setNewItemImg] = useState('');
-  const [shopMsg, setShopMsg] = useState('');
-
+  // Finance Admin State
   const [adminCommodities, setAdminCommodities] = useState([]);
   const [adminFunds, setAdminFunds] = useState([]);
   const [adminSavings, setAdminSavings] = useState([]);
@@ -166,8 +152,6 @@ const AdminPage = () => {
     const u3 = subscribeLeaderboard(setBoard);
     const u4 = subscribeNews(setAdminNewsList);
     getAllUsers().then(setUsers);
-    getShopItems().then(setShopItems);
-    getAllPurchases().then(setPurchases);
     getCommodities().then(setAdminCommodities);
     getMutualFunds().then(setAdminFunds);
     supabase.from('savings').select('*, profiles(name)').then(({ data }) => {
@@ -606,42 +590,6 @@ const AdminPage = () => {
     }
   };
 
-  const handleAddShopItem = async () => {
-    if (!newItemName || !newItemPrice) {
-      return setShopMsg('❌ Name and price are required');
-    }
-    setShopMsg('');
-    try {
-      await addShopItem({
-        name: newItemName,
-        price: newItemPrice,
-        quantity: newItemQty,
-        category: newItemCategory,
-        description: newItemDesc,
-        imageUrl: newItemImg,
-      });
-      setShopMsg('✅ Item added to shop!');
-      setNewItemName('');
-      setNewItemPrice('');
-      setNewItemDesc('');
-      setNewItemImg('');
-      const updated = await getShopItems();
-      setShopItems(updated);
-    } catch (e) {
-      setShopMsg(`❌ ${e.message}`);
-    }
-  };
-
-  const handleDeleteShopItem = async (id) => {
-    if (!window.confirm('Delete this shop item?')) return;
-    try {
-      await deleteShopItem(id);
-      setShopItems(shopItems.filter((i) => i.id !== id));
-    } catch (e) {
-      alert(`Error: ${e.message}`);
-    }
-  };
-
   const handleManualCommodityCycle = async () => {
     await runCommodityCycle();
     const updated = await getCommodities();
@@ -659,7 +607,6 @@ const AdminPage = () => {
   const tabs = [
     { id: 'god', label: '⚡ God Mode' },
     { id: 'news', label: '📰 News Publisher' },
-    { id: 'shop', label: '🛍️ Shop Manager' },
     { id: 'finance', label: '🏦 Finance Control' },
     { id: 'trades', label: '📋 Trade Feed' },
     { id: 'board', label: '🏆 Leaderboard' },
@@ -2108,172 +2055,6 @@ const AdminPage = () => {
           )}
         </div>
       </div>
-      )}
-
-      {/* ── SHOP MANAGER ── */}
-      {activeTab === 'shop' && (
-        <div className="space-y-6">
-          <div className="grid md:grid-cols-2 gap-6">
-            {/* Create Item */}
-            <div className="card space-y-3">
-              <h2 className="font-bold text-mudra-gold text-lg">➕ Add Shop Reward / Coupon</h2>
-              <p className="text-xs text-mudra-muted">
-                Create new vouchers (Amazon, Swiggy, etc.) that students can purchase with Mudra Coins.
-              </p>
-
-              <div>
-                <label className="text-xs text-mudra-muted block mb-1">Item / Voucher Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Amazon ₹500 Gift Voucher"
-                  value={newItemName}
-                  onChange={(e) => setNewItemName(e.target.value)}
-                  className="input text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-mudra-muted block mb-1">Price (Mudra Coins)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 150000"
-                    value={newItemPrice}
-                    onChange={(e) => setNewItemPrice(e.target.value)}
-                    className="input text-sm font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-mudra-muted block mb-1">Quantity Stock</label>
-                  <input
-                    type="number"
-                    value={newItemQty}
-                    onChange={(e) => setNewItemQty(e.target.value)}
-                    className="input text-sm font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-mudra-muted block mb-1">Category</label>
-                  <select
-                    value={newItemCategory}
-                    onChange={(e) => setNewItemCategory(e.target.value)}
-                    className="input text-sm"
-                  >
-                    <option value="shopping">🛍️ Shopping (Amazon/Flipkart)</option>
-                    <option value="food">🍔 Food (Zomato/Swiggy)</option>
-                    <option value="entertainment">🎵 Subscriptions</option>
-                    <option value="perks">✨ Event Perks</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-mudra-muted block mb-1">Image URL (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="https://..."
-                    value={newItemImg}
-                    onChange={(e) => setNewItemImg(e.target.value)}
-                    className="input text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs text-mudra-muted block mb-1">Description</label>
-                <textarea
-                  placeholder="Details and how the coupon works..."
-                  value={newItemDesc}
-                  onChange={(e) => setNewItemDesc(e.target.value)}
-                  className="input text-xs min-h-[60px]"
-                />
-              </div>
-
-              {shopMsg && (
-                <div className={`text-xs p-2 rounded ${shopMsg.startsWith('✅') ? 'bg-emerald-950/40 text-emerald-400' : 'bg-red-950/40 text-red-400'}`}>
-                  {shopMsg}
-                </div>
-              )}
-
-              <button onClick={handleAddShopItem} className="btn-primary w-full py-2.5 font-bold text-sm">
-                Add to Store 🚀
-              </button>
-            </div>
-
-            {/* Existing Items */}
-            <div className="card">
-              <h2 className="font-bold text-white text-lg mb-3">🏪 Current Shop Items ({shopItems.length})</h2>
-              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                {shopItems.length === 0 ? (
-                  <div className="text-xs text-mudra-muted py-8 text-center">No items in store yet</div>
-                ) : (
-                  shopItems.map((item) => (
-                    <div key={item.id} className="p-3 bg-mudra-bg rounded-xl border border-mudra-border flex justify-between items-center text-xs">
-                      <div>
-                        <div className="font-bold text-white text-sm">{item.name}</div>
-                        <div className="text-mudra-muted mt-0.5">
-                          🪙{item.price.toLocaleString('en-IN')} • {item.quantityAvailable} left in stock
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => handleDeleteShopItem(item.id)}
-                        className="btn-red text-xs px-2.5 py-1"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Student Purchases Table */}
-          <div className="card">
-            <h2 className="font-bold text-white text-lg mb-4 flex items-center justify-between">
-              <span>🎟️ Student Coupon Purchases ({purchases.length})</span>
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="text-mudra-muted border-b border-mudra-border">
-                  <tr>
-                    <th className="text-left pb-2">Student</th>
-                    <th className="text-left pb-2">Item</th>
-                    <th className="text-left pb-2">Delivered Coupon Code</th>
-                    <th className="text-right pb-2">Paid</th>
-                    <th className="text-right pb-2">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {purchases.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-6 text-center text-mudra-muted">
-                        No purchases recorded yet
-                      </td>
-                    </tr>
-                  ) : (
-                    purchases.map((p) => (
-                      <tr key={p.id} className="border-b border-mudra-border/40 hover:bg-mudra-bg/40">
-                        <td className="py-2.5 font-semibold text-white">{p.userName}</td>
-                        <td className="py-2.5 text-mudra-muted">{p.itemName}</td>
-                        <td className="py-2.5 font-mono text-mudra-green font-bold select-all">
-                          {p.couponCode}
-                        </td>
-                        <td className="py-2.5 text-right font-mono text-white">
-                          🪙{p.pricePaid.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-2.5 text-right text-mudra-muted">
-                          {new Date(p.purchasedAt).toLocaleDateString('en-IN')}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* ── FINANCE CONTROL ── */}
