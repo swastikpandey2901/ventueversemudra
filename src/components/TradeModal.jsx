@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { placeTrade, getUserHoldings } from '../supabase/api';
+import { placeTrade, getUserHoldings, subscribeEvent } from '../supabase/api';
 import { useAuth } from '../context/AuthContext';
 import { getUserLimits, setUserLimit } from '../engine/limitOrderEngine';
 import MudraIcon from './MudraIcon';
@@ -15,7 +15,15 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
   const [enableLimits, setEnableLimits] = useState(false);
   const [stopLossPrice, setStopLossPrice] = useState('');
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
+  const [eventConfig, setEventConfig] = useState(null);
   const isSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    const unsub = subscribeEvent((cfg) => {
+      if (cfg) setEventConfig(cfg);
+    });
+    return () => unsub?.();
+  }, []);
 
   // Fetch current user holding quantity and active limits for this stock
   useEffect(() => {
@@ -503,15 +511,27 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
           </div>
         )}
 
+        {/* Market Closed Warning */}
+        {eventConfig && !eventConfig.isOpen && (
+          <div className="text-red-300 text-xs bg-red-950/50 border border-red-500/40 rounded-lg p-2.5 font-semibold">
+            ⚠️ Market is currently closed. Trading will resume{' '}
+            {eventConfig.startDate && new Date() < new Date(eventConfig.startDate)
+              ? `at ${new Date(eventConfig.startDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+              : 'when reopened by administration'}.
+          </div>
+        )}
+
         {/* Confirmation Button */}
         <button
           onClick={handleTrade}
-          disabled={loading || validQty <= 0 || isBuyDisabled || isSellDisabled}
+          disabled={loading || validQty <= 0 || isBuyDisabled || isSellDisabled || (eventConfig && !eventConfig.isOpen)}
           className={`w-full py-3 rounded-xl font-bold text-sm transition-all shadow-md ${
             type === 'buy' ? 'btn-green' : 'btn-red'
           } disabled:opacity-40 disabled:cursor-not-allowed`}
         >
-          {loading
+          {eventConfig && !eventConfig.isOpen
+            ? '🛑 Market Closed'
+            : loading
             ? 'Executing Trade...'
             : type === 'buy'
             ? maxBuyQty === 0

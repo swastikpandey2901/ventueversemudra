@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { subscribeStocks, getCachedStocks } from '../supabase/api';
+import { subscribeStocks, getCachedStocks, subscribeEvent } from '../supabase/api';
 import CompanyCard from '../components/CompanyCard';
 import { SECTORS } from '../data/companies';
 
@@ -9,6 +9,7 @@ const MarketPage = () => {
   const [sector, setSector] = useState('All');
   const [search, setSearch] = useState('');
   const [lastUpdate, setLastUpdate] = useState(null);
+  const [eventConfig, setEventConfig] = useState(null);
 
   useEffect(() => {
     const unsub = subscribeStocks((data) => {
@@ -18,7 +19,13 @@ const MarketPage = () => {
         setLastUpdate(new Date());
       }
     });
-    return unsub;
+    const unsubEvent = subscribeEvent((cfg) => {
+      if (cfg) setEventConfig(cfg);
+    });
+    return () => {
+      unsub();
+      unsubEvent();
+    };
   }, []);
 
   const filtered = stocks.filter(s => {
@@ -50,13 +57,50 @@ const MarketPage = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-white">Market</h1>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <span>Market</span>
+            {eventConfig && (
+              <span className={`text-xs px-2 py-0.5 rounded font-mono font-bold uppercase ${
+                eventConfig.isOpen
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'bg-red-500/20 text-red-300 border border-red-500/40'
+              }`}>
+                {eventConfig.isOpen ? '🟢 Open' : '🔴 Closed'}
+              </span>
+            )}
+          </h1>
           <p className="text-mudra-muted text-sm">
             {stocks.length} companies live
             {lastUpdate && ` · Updated ${lastUpdate.toLocaleTimeString('en-IN')}`}
           </p>
         </div>
       </div>
+
+      {/* Closed Banner */}
+      {eventConfig && !eventConfig.isOpen && (
+        <div className="card mb-6 border-red-500/40 bg-red-950/40 p-4 flex items-center justify-between gap-3 text-xs text-red-200">
+          <div className="flex items-center gap-2.5">
+            <span className="text-2xl">🛑</span>
+            <div>
+              <div className="font-bold text-red-300 uppercase tracking-wider text-sm">
+                Market is Currently Closed
+              </div>
+              <p className="text-red-300/80 text-xs mt-0.5">
+                {eventConfig.isActive === false || eventConfig.isPaused
+                  ? 'Trading and automated ticks are currently turned OFF by administration.'
+                  : eventConfig.startDate && new Date() < new Date(eventConfig.startDate)
+                  ? `Scheduled to start at ${new Date(eventConfig.startDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+                  : eventConfig.endDate && new Date() > new Date(eventConfig.endDate)
+                  ? `Market closed at ${new Date(eventConfig.endDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+                  : 'Trading and automated ticks are currently paused.'}
+              </p>
+            </div>
+          </div>
+          <span className="font-mono text-xs bg-red-900/80 px-2.5 py-1 rounded border border-red-500/50 font-bold uppercase shrink-0">
+            Halted
+          </span>
+        </div>
+      )}
 
       {/* Top Gainers / Losers */}
       {stocks.length > 0 && (

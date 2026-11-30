@@ -916,7 +916,39 @@ const normalizeNews = (n) => ({
 });
 
 // ─── EVENT CONFIG ─────────────────────────────────────────────────────────────
+export const computeMarketIsOpen = (cfg) => {
+  if (!cfg) return false;
+  if (cfg.isActive === false || cfg.isPaused === true) return false;
+
+  const auto = cfg.autoSchedule !== false;
+  if (auto) {
+    const now = Date.now();
+    if (cfg.startDate) {
+      const startMs = new Date(cfg.startDate).getTime();
+      if (!isNaN(startMs) && now < startMs) return false;
+    }
+    if (cfg.endDate) {
+      const endMs = new Date(cfg.endDate).getTime();
+      if (!isNaN(endMs) && now > endMs) return false;
+    }
+  }
+  return true;
+};
+
+const formatEventConfig = (data) => {
+  const base = {
+    startDate: data.start_date,
+    endDate: data.end_date,
+    isActive: data.is_active,
+    isPaused: data.is_paused,
+    autoSchedule: data.auto_schedule !== false,
+  };
+  return { ...base, isOpen: computeMarketIsOpen(base) };
+};
+
 export const subscribeEvent = (callback) => {
+  let latestData = null;
+
   supabase
     .from('event_config')
     .select('*')
@@ -924,12 +956,8 @@ export const subscribeEvent = (callback) => {
     .single()
     .then(({ data }) => {
       if (data) {
-        callback({
-          startDate: data.start_date,
-          endDate: data.end_date,
-          isActive: data.is_active,
-          isPaused: data.is_paused,
-        });
+        latestData = data;
+        callback(formatEventConfig(data));
       }
     });
 
@@ -945,20 +973,50 @@ export const subscribeEvent = (callback) => {
       },
       (payload) => {
         if (payload.new) {
-          callback({
-            startDate: payload.new.start_date,
-            endDate: payload.new.end_date,
-            isActive: payload.new.is_active,
-            isPaused: payload.new.is_paused,
-          });
+          latestData = payload.new;
+          callback(formatEventConfig(payload.new));
         }
       }
     )
     .subscribe();
 
+  // Re-evaluate calendar start/end boundaries every 5s
+  const timer = setInterval(() => {
+    if (latestData) {
+      callback(formatEventConfig(latestData));
+    }
+  }, 5000);
+
   return () => {
+    clearInterval(timer);
     supabase.removeChannel(channel);
   };
+};
+
+export const adminToggleMarketPower = async (open) => {
+  const { data, error } = await supabase.rpc('admin_toggle_market_power', {
+    p_open: Boolean(open),
+  });
+  if (error) throw error;
+  return data;
+};
+
+export const adminSetMarketEventConfig = async ({
+  isActive = true,
+  isPaused = false,
+  startDate = null,
+  endDate = null,
+  autoSchedule = true,
+}) => {
+  const { data, error } = await supabase.rpc('admin_set_market_status', {
+    p_is_active: Boolean(isActive),
+    p_is_paused: Boolean(isPaused),
+    p_start_date: startDate || null,
+    p_end_date: endDate || null,
+    p_auto_schedule: Boolean(autoSchedule),
+  });
+  if (error) throw error;
+  return data;
 };
 
 // ─── TRADES FEED ──────────────────────────────────────────────────────────────

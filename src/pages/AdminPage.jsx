@@ -16,6 +16,9 @@ import {
   adminToggleLeaderboardVisibility,
   adminDeleteUser,
   adminTriggerMarketCrash,
+  subscribeEvent,
+  adminToggleMarketPower,
+  adminSetMarketEventConfig,
 } from '../supabase/api';
 import { analyzeNews } from '../ai/newsAnalyzer';
 import {
@@ -120,9 +123,21 @@ const AdminPage = () => {
     return () => clearInterval(timer);
   }, [activeTab]);
 
-  // Event
+  // Event & Master Market Control
   const [eventStart, setEventStart] = useState('');
   const [eventEnd, setEventEnd] = useState('');
+  const [autoSchedule, setAutoSchedule] = useState(true);
+  const [eventConfig, setEventConfig] = useState(null);
+  const [powerToggling, setPowerToggling] = useState(false);
+  const [eventMsg, setEventMsg] = useState('');
+
+  const toLocalInputValue = (isoStr) => {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
 
   // Finance Admin State
   const [adminCommodities, setAdminCommodities] = useState([]);
@@ -151,6 +166,13 @@ const AdminPage = () => {
     const u2 = subscribeRecentTrades(setTrades);
     const u3 = subscribeLeaderboard(setBoard);
     const u4 = subscribeNews(setAdminNewsList);
+    const u5 = subscribeEvent((cfg) => {
+      if (!cfg) return;
+      setEventConfig(cfg);
+      setEventStart((prev) => prev || toLocalInputValue(cfg.startDate));
+      setEventEnd((prev) => prev || toLocalInputValue(cfg.endDate));
+      if (typeof cfg.autoSchedule === 'boolean') setAutoSchedule(cfg.autoSchedule);
+    });
     getAllUsers().then(setUsers);
     getCommodities().then(setAdminCommodities);
     getMutualFunds().then(setAdminFunds);
@@ -163,6 +185,7 @@ const AdminPage = () => {
       u2();
       u3();
       u4();
+      u5?.();
     };
   }, []);
 
@@ -574,19 +597,58 @@ const AdminPage = () => {
     }
   };
 
-  // Event Setup
-  const handleSetEvent = async () => {
+  // Master Market ON / OFF Toggle (strictly manual, never self-starts when OFF)
+  const handleToggleMarketPower = async (turnOn) => {
+    setPowerToggling(true);
+    setEventMsg('');
     try {
-      const { error } = await supabase.rpc('admin_set_market_status', {
-        p_is_active: true,
-        p_is_paused: false,
-        p_start_date: eventStart ? new Date(eventStart).toISOString() : null,
-        p_end_date: eventEnd ? new Date(eventEnd).toISOString() : null,
-      });
-      if (error) throw error;
-      alert('✅ Event configured!');
+      const res = await adminToggleMarketPower(turnOn);
+      setEventMsg(
+        turnOn
+          ? '🟢 Market Master Switch turned ON.'
+          : '🔴 Market Master Switch turned OFF. Trading & ticks are halted and will NOT self-start.'
+      );
+      if (res) {
+        setEventConfig((prev) => ({
+          ...(prev || {}),
+          isActive: res.is_active,
+          isPaused: res.is_paused,
+          isOpen: res.is_open,
+        }));
+      }
     } catch (err) {
-      alert(`❌ Error: ${err.message}`);
+      setEventMsg(`❌ ${err.message}`);
+    } finally {
+      setPowerToggling(false);
+    }
+  };
+
+  // Event Setup (Calendar Start / End + Auto-Schedule)
+  const handleSetEvent = async () => {
+    setEventMsg('');
+    try {
+      const isMasterOn = eventConfig ? eventConfig.isActive !== false && !eventConfig.isPaused : true;
+      const res = await adminSetMarketEventConfig({
+        isActive: isMasterOn,
+        isPaused: !isMasterOn,
+        startDate: eventStart ? new Date(eventStart).toISOString() : null,
+        endDate: eventEnd ? new Date(eventEnd).toISOString() : null,
+        autoSchedule,
+      });
+      setEventMsg('✅ Calendar schedule & market config saved!');
+      if (res) {
+        setEventConfig((prev) => ({
+          ...(prev || {}),
+          isActive: res.is_active,
+          isPaused: res.is_paused,
+          isOpen: res.is_open,
+          startDate: res.start_date,
+          endDate: res.end_date,
+          autoSchedule: res.auto_schedule,
+        }));
+      }
+    } catch (err) {
+      setEventMsg(`❌ Error: ${err.message}`);
     }
   };
 
@@ -625,30 +687,74 @@ const AdminPage = () => {
           <p className="text-mudra-muted text-sm">God Admin Control Suite — 999 Crore Mudra Capital</p>
         </div>
 
-        {/* Always-On Market Status */}
-        <div className="card flex items-center gap-3 px-4 py-2.5 border-emerald-500/30 bg-emerald-950/20">
-          <div className="w-2.5 h-2.5 rounded-full bg-mudra-green animate-ping" />
-          <div className="text-xs">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <span>Market Always ON</span>
-              <span className="text-[10px] text-emerald-400 bg-emerald-900/50 px-1.5 py-0.5 rounded font-mono">24/7 AUTO</span>
+        {/* Master Market ON / OFF Control */}
+        {(() => {
+          const isMasterOn = eventConfig ? eventConfig.isActive !== false && !eventConfig.isPaused : true;
+          const isOpen = eventConfig ? eventConfig.isOpen : true;
+          return (
+            <div
+              className={`card flex flex-wrap items-center gap-3 px-4 py-2.5 ${
+                isOpen
+                  ? 'border-emerald-500/30 bg-emerald-950/20'
+                  : 'border-red-500/40 bg-red-950/25'
+              }`}
+            >
+              <div
+                className={`w-2.5 h-2.5 rounded-full ${
+                  isOpen ? 'bg-mudra-green animate-ping' : 'bg-red-500'
+                }`}
+              />
+              <div className="text-xs">
+                <div className="font-bold text-white flex items-center gap-1.5">
+                  <span>{isOpen ? 'Market LIVE' : !isMasterOn ? 'Market OFF (Manual)' : 'Market CLOSED (Schedule)'}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
+                      isOpen
+                        ? 'text-emerald-300 bg-emerald-900/50'
+                        : 'text-red-300 bg-red-900/50'
+                    }`}
+                  >
+                    {isOpen ? 'ON' : 'OFF'}
+                  </span>
+                </div>
+                <div className="text-mudra-muted text-[11px] mt-0.5">
+                  {!isMasterOn
+                    ? 'Halted — will NOT self-start'
+                    : eventConfig?.autoSchedule && eventConfig?.startDate && new Date() < new Date(eventConfig.startDate)
+                    ? `Opens: ${new Date(eventConfig.startDate).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+                    : eventConfig?.autoSchedule && eventConfig?.endDate
+                    ? `Closes: ${new Date(eventConfig.endDate).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+                    : 'Live 10s ticks'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={powerToggling}
+                onClick={() => handleToggleMarketPower(!isMasterOn)}
+                className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-all border ${
+                  isMasterOn
+                    ? 'bg-red-600/20 text-red-300 border-red-500/50 hover:bg-red-600/35'
+                    : 'bg-emerald-600/25 text-emerald-300 border-emerald-500/50 hover:bg-emerald-600/40'
+                } disabled:opacity-50`}
+                title={isMasterOn ? 'Turn Market OFF (Halts all ticks & trading)' : 'Turn Market ON'}
+              >
+                {powerToggling ? '...' : isMasterOn ? '🛑 Turn OFF' : '▶️ Turn ON'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await runPriceCycle();
+                  setLastCycle(new Date());
+                  alert('⚡ Market tick executed!');
+                }}
+                className="btn-outline text-xs px-2.5 py-1.5 text-mudra-gold border-mudra-gold/40 hover:bg-mudra-gold/10 font-bold"
+                title="Force immediate price update"
+              >
+                ⚡ Force Tick
+              </button>
             </div>
-            <div className="text-mudra-muted text-[11px] mt-0.5">
-              Continuous 30s distributed cycle
-            </div>
-          </div>
-          <button
-            onClick={async () => {
-              await runPriceCycle();
-              setLastCycle(new Date());
-              alert('⚡ Market tick executed!');
-            }}
-            className="btn-outline text-xs px-2.5 py-1 text-mudra-gold border-mudra-gold/40 hover:bg-mudra-gold/10 ml-1 font-bold"
-            title="Force immediate price update"
-          >
-            ⚡ Force Tick
-          </button>
-        </div>
+          );
+        })()}
       </div>
 
       {/* Tabs */}
@@ -2415,10 +2521,73 @@ const AdminPage = () => {
       {activeTab === 'setup' && (
         <div className="grid md:grid-cols-2 gap-6">
           <div className="card">
-            <h2 className="font-bold text-white mb-4">⚙️ Event Setup</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-bold text-white">⚙️ Event Setup & Market Schedule</h2>
+              {eventConfig && (
+                <span
+                  className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded ${
+                    eventConfig.isOpen
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-red-500/20 text-red-300 border border-red-500/40'
+                  }`}
+                >
+                  {eventConfig.isOpen ? '🟢 MARKET OPEN' : '🔴 MARKET CLOSED'}
+                </span>
+              )}
+            </div>
+
+            {eventMsg && (
+              <div className="mb-3 p-2.5 rounded-lg bg-mudra-bg border border-mudra-border text-xs text-white font-semibold">
+                {eventMsg}
+              </div>
+            )}
+
+            {/* Master Manual ON / OFF Switch */}
+            {(() => {
+              const isMasterOn = eventConfig ? eventConfig.isActive !== false && !eventConfig.isPaused : true;
+              return (
+                <div className="p-3 rounded-xl bg-mudra-bg border border-mudra-border mb-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-white">Master Market Power</div>
+                    <div className="text-[11px] text-mudra-muted">
+                      {isMasterOn
+                        ? 'ON — follows calendar schedule (or stays open if no dates)'
+                        : 'OFF — strictly halted, will never self-start'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={powerToggling || isMasterOn}
+                      onClick={() => handleToggleMarketPower(true)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                        isMasterOn
+                          ? 'bg-emerald-600 text-white border-emerald-400'
+                          : 'bg-mudra-card text-mudra-muted border-mudra-border hover:text-white'
+                      }`}
+                    >
+                      ▶️ ON
+                    </button>
+                    <button
+                      type="button"
+                      disabled={powerToggling || !isMasterOn}
+                      onClick={() => handleToggleMarketPower(false)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                        !isMasterOn
+                          ? 'bg-red-600 text-white border-red-400'
+                          : 'bg-mudra-card text-mudra-muted border-mudra-border hover:text-white'
+                      }`}
+                    >
+                      🛑 OFF
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-mudra-muted block mb-1">Event Start</label>
+                <label className="text-xs text-mudra-muted block mb-1">Event Start (Calendar Auto-Open)</label>
                 <input
                   type="datetime-local"
                   className="input"
@@ -2427,7 +2596,7 @@ const AdminPage = () => {
                 />
               </div>
               <div>
-                <label className="text-xs text-mudra-muted block mb-1">Event End (Day 7)</label>
+                <label className="text-xs text-mudra-muted block mb-1">Event End (Calendar Auto-Close)</label>
                 <input
                   type="datetime-local"
                   className="input"
@@ -2435,9 +2604,35 @@ const AdminPage = () => {
                   onChange={(e) => setEventEnd(e.target.value)}
                 />
               </div>
-              <button onClick={handleSetEvent} className="btn-primary w-full">
-                Save Event Config
-              </button>
+
+              <label className="flex items-center gap-2.5 text-xs text-white cursor-pointer select-none py-1">
+                <input
+                  type="checkbox"
+                  checked={autoSchedule}
+                  onChange={(e) => setAutoSchedule(e.target.checked)}
+                  className="rounded border-mudra-border bg-mudra-bg accent-mudra-accent w-4 h-4"
+                />
+                <span>Auto-start & auto-close market at the scheduled calendar times</span>
+              </label>
+
+              <div className="flex gap-2">
+                <button type="button" onClick={handleSetEvent} className="btn-primary flex-1">
+                  Save Event Config
+                </button>
+                {(eventStart || eventEnd) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEventStart('');
+                      setEventEnd('');
+                    }}
+                    className="btn-outline px-3 text-xs"
+                    title="Clear start & end dates"
+                  >
+                    Clear Dates
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
