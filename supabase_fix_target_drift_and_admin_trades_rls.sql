@@ -239,6 +239,7 @@ GRANT EXECUTE ON FUNCTION public.execute_market_cycle() TO anon, authenticated;
 
 -- Admin read policies for trades, holdings, and savings (so God Panel & User Inspector show participant data)
 DROP POLICY IF EXISTS "Users can only read own trades" ON public.trades;
+DROP POLICY IF EXISTS "Users read own trades or admin" ON public.trades;
 CREATE POLICY "Users read own trades or admin"
 ON public.trades FOR SELECT TO authenticated
 USING (
@@ -247,6 +248,7 @@ USING (
 );
 
 DROP POLICY IF EXISTS "Users can only read own holdings" ON public.holdings;
+DROP POLICY IF EXISTS "Users read own holdings or admin" ON public.holdings;
 CREATE POLICY "Users read own holdings or admin"
 ON public.holdings FOR SELECT TO authenticated
 USING (
@@ -255,6 +257,7 @@ USING (
 );
 
 DROP POLICY IF EXISTS "Users read own savings" ON public.savings;
+DROP POLICY IF EXISTS "Users read own savings or admin" ON public.savings;
 CREATE POLICY "Users read own savings or admin"
 ON public.savings FOR SELECT TO authenticated
 USING (
