@@ -279,8 +279,8 @@ BEGIN
 
     UPDATE public.stocks
     SET
+      previous_price = current_price,
       current_price = v_new_price,
-      day_low = LEAST(day_low, v_new_price),
       pending_shock = NULL,
       pending_shock_at = NULL,
       price_history = CASE
@@ -450,9 +450,8 @@ BEGIN
 
     UPDATE public.stocks
     SET
+      previous_price = current_price,
       current_price = v_new_price,
-      day_high = GREATEST(day_high, v_candle_high),
-      day_low = LEAST(day_low, v_candle_low),
       buy_volume = 0,
       sell_volume = 0,
       pending_shock = CASE WHEN v_clear_shock THEN NULL ELSE pending_shock END,

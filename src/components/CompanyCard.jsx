@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { SECTOR_COLORS } from '../data/companies';
 import MiniChart from './MiniChart';
@@ -9,7 +10,7 @@ const getCategoryBadge = (cat) => {
   return '🔴';
 };
 
-const CompanyCard = ({ stock }) => {
+const CompanyCard = memo(({ stock }) => {
   if (!stock) return null;
 
   const change = stock.previousPrice
@@ -62,6 +63,6 @@ const CompanyCard = ({ stock }) => {
       </div>
     </Link>
   );
-};
+});
 
 export default CompanyCard;

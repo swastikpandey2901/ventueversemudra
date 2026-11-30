@@ -14,8 +14,8 @@ import AdminPage from './pages/AdminPage';
 import FinancePage from './pages/FinancePage';
 import { runAutonomousCycleIfNeeded } from './engine/priceEngine';
 import { checkAutonomousNewsDropIfNeeded } from './engine/newsEngine';
-import { checkAndExecuteLimitOrders } from './engine/limitOrderEngine';
-import { getAllStocks } from './supabase/api';
+import { checkAndExecuteLimitOrders, getUserLimits } from './engine/limitOrderEngine';
+import { getAllStocks, getCachedStocks } from './supabase/api';
 import NameSetupModal from './components/NameSetupModal';
 
 const ProtectedRoute = ({ children }) => {
@@ -43,8 +43,12 @@ const AppRoutes = () => {
 
       const currentUserId = user?.id || user?.uid;
       if (currentUserId) {
-        const stocks = await getAllStocks();
-        checkAndExecuteLimitOrders(stocks, currentUserId, userData?.name);
+        const limits = getUserLimits(currentUserId);
+        if (Object.keys(limits).length > 0) {
+          const cached = getCachedStocks();
+          const stocks = cached.length > 0 ? cached : await getAllStocks();
+          checkAndExecuteLimitOrders(stocks, currentUserId, userData?.name);
+        }
       }
     };
 
