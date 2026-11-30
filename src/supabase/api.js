@@ -567,16 +567,27 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
   if (!userIdOrPid) throw new Error('User ID is required');
 
   let userId = userIdOrPid;
+  let adminUserFallback = null;
   if (!isUuid(userId)) {
-    const { data: resolved, error: resErr } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('participant_id', userIdOrPid)
-      .maybeSingle();
-    if (resErr || !resolved?.id) {
-      throw new Error(`Could not resolve user UUID for "${userIdOrPid}"`);
+    const allUsers = await getAllUsers();
+    const targetPid = String(userIdOrPid).trim().toUpperCase();
+    const match = allUsers.find(
+      (u) => (u.participantId || '').trim().toUpperCase() === targetPid || u.uid === userIdOrPid
+    );
+    if (match?.uid) {
+      userId = match.uid;
+      adminUserFallback = match;
+    } else {
+      const { data: resolved, error: resErr } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('participant_id', userIdOrPid)
+        .maybeSingle();
+      if (resErr || !resolved?.id) {
+        throw new Error(`Could not resolve user UUID for "${userIdOrPid}"`);
+      }
+      userId = resolved.id;
     }
-    userId = resolved.id;
   }
 
   const fetchProfileSafe = async () => {
@@ -591,6 +602,20 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
         .select('id, name, email, participant_id, role, cash, created_at')
         .eq('id', userId)
         .single();
+    }
+    if ((res.error || !res.data) && adminUserFallback) {
+      return {
+        data: {
+          id: adminUserFallback.uid,
+          name: adminUserFallback.name,
+          email: adminUserFallback.email,
+          participant_id: adminUserFallback.participantId,
+          role: adminUserFallback.role,
+          cash: adminUserFallback.cash,
+          is_hidden_from_leaderboard: adminUserFallback.isHiddenFromLeaderboard,
+        },
+        error: null,
+      };
     }
     return res;
   };
