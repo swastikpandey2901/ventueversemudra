@@ -431,11 +431,11 @@ BEGIN
       END IF;
     END IF;
 
-    v_new_price := ROUND(GREATEST(1.0, v_stock.current_price * (1.0 + v_impact + v_jitter + v_recovery_drift + v_shock_impact)), 2);
+    v_new_price := ROUND((GREATEST(1.0, v_stock.current_price * (1.0 + v_impact + v_jitter + v_recovery_drift + v_shock_impact)))::NUMERIC, 2);
 
     -- Realistic candle wicks
-    v_candle_high := ROUND(GREATEST(v_stock.current_price, v_new_price) * (1.0 + random() * 0.007 + 0.002), 2);
-    v_candle_low := ROUND(LEAST(v_stock.current_price, v_new_price) * (1.0 - (random() * 0.007 + 0.002)), 2);
+    v_candle_high := ROUND((GREATEST(v_stock.current_price, v_new_price) * (1.0 + random() * 0.007 + 0.002))::NUMERIC, 2);
+    v_candle_low := ROUND((LEAST(v_stock.current_price, v_new_price) * (1.0 - (random() * 0.007 + 0.002)))::NUMERIC, 2);
 
     v_candle := jsonb_build_object(
       'time', v_time_str,

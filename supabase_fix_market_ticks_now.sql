@@ -101,10 +101,10 @@ BEGIN
       END IF;
     END IF;
 
-    v_new_price := ROUND(GREATEST(1.0, v_stock.current_price * (1.0 + v_impact + v_jitter + v_recovery_drift + v_shock_impact)), 2);
+    v_new_price := ROUND((GREATEST(1.0, v_stock.current_price * (1.0 + v_impact + v_jitter + v_recovery_drift + v_shock_impact)))::NUMERIC, 2);
 
-    v_candle_high := ROUND(GREATEST(v_stock.current_price, v_new_price) * (1.0 + random() * 0.007 + 0.002), 2);
-    v_candle_low := ROUND(LEAST(v_stock.current_price, v_new_price) * (1.0 - (random() * 0.007 + 0.002)), 2);
+    v_candle_high := ROUND((GREATEST(v_stock.current_price, v_new_price) * (1.0 + random() * 0.007 + 0.002))::NUMERIC, 2);
+    v_candle_low := ROUND((LEAST(v_stock.current_price, v_new_price) * (1.0 - (random() * 0.007 + 0.002)))::NUMERIC, 2);
 
     v_candle := jsonb_build_object(
       'price', v_new_price,
@@ -115,7 +115,7 @@ BEGIN
       'low', v_candle_low,
       'close', v_new_price,
       'isBullish', (v_new_price >= v_stock.current_price),
-      'changePct', CASE WHEN v_stock.current_price > 0 THEN ROUND(((v_new_price - v_stock.current_price) / v_stock.current_price) * 100.0, 2) ELSE 0 END
+      'changePct', CASE WHEN v_stock.current_price > 0 THEN ROUND((((v_new_price - v_stock.current_price) / v_stock.current_price) * 100.0)::NUMERIC, 2) ELSE 0 END
     );
 
     v_history := COALESCE(v_stock.price_history, '[]'::jsonb);
@@ -140,12 +140,12 @@ BEGIN
   IF v_recovery_active THEN
     UPDATE public.commodities
     SET
-      current_price = ROUND(current_price * (1.0 + random() * 0.005 + 0.003), 2),
+      current_price = ROUND((current_price * (1.0 + random() * 0.005 + 0.003))::NUMERIC, 2),
       updated_at = NOW();
 
     UPDATE public.mutual_funds
     SET
-      nav = ROUND(nav * (1.0 + random() * 0.004 + 0.002), 2),
+      nav = ROUND((nav * (1.0 + random() * 0.004 + 0.002))::NUMERIC, 2),
       updated_at = NOW();
   END IF;
 
