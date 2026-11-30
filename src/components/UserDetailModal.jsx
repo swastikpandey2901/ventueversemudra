@@ -57,6 +57,7 @@ const UserDetailModal = ({ userId, onClose }) => {
   if (!userId) return null;
 
   const { profile = {}, valuation = {}, holdings = {}, trades = [] } = data || {};
+  const targetUserId = profile.id || userId;
   const isParticipant = (profile.participantId || '').startsWith('MUDRA');
 
   const handleResetCash = async (target = 200000) => {
@@ -64,7 +65,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminResetUserPortfolio(userId, target);
+      await adminResetUserPortfolio(targetUserId, target);
       setFundMsg(`✅ Entire portfolio liquidated & cash brought to 🪙${target.toLocaleString('en-IN')}!`);
       await reloadData();
     } catch (err) {
@@ -84,7 +85,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminResetUserPortfolio(userId, 200000);
+      await adminResetUserPortfolio(targetUserId, 200000);
       setFundMsg(`✅ Portfolio wiped and reset to 🪙2,00,000!`);
       await reloadData();
     } catch (err) {
@@ -100,7 +101,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminResetUserPortfolio(userId, num);
+      await adminResetUserPortfolio(targetUserId, num);
       setFundMsg(`✅ All assets (FD, stocks, funds) liquidated & net worth brought to 🪙${num.toLocaleString('en-IN')}!`);
       setCustomCashInput('');
       await reloadData();
@@ -118,7 +119,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminUpdateUserCash(userId, newTotal);
+      await adminUpdateUserCash(targetUserId, newTotal);
       setFundMsg(
         `✅ Added 🪙${num.toLocaleString('en-IN')}! New cash: 🪙${newTotal.toLocaleString('en-IN')}`
       );
@@ -138,7 +139,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminUpdateUserCash(userId, newTotal);
+      await adminUpdateUserCash(targetUserId, newTotal);
       setFundMsg(
         `✅ Deducted 🪙${num.toLocaleString('en-IN')}! New cash: 🪙${newTotal.toLocaleString('en-IN')}`
       );
@@ -161,7 +162,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminToggleLeaderboardVisibility(userId, willHide);
+      await adminToggleLeaderboardVisibility(targetUserId, willHide);
       setFundMsg(willHide ? '🙈 Hidden from public leaderboard!' : '👁️ Visible on public leaderboard!');
       await reloadData();
     } catch (err) {
@@ -183,7 +184,7 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundActionLoading(true);
     setFundMsg('');
     try {
-      await adminDeleteUser(userId);
+      await adminDeleteUser(targetUserId);
       alert(`✅ Participant ${profile.name} (${profile.participantId}) has been permanently deleted.`);
       onClose();
     } catch (err) {

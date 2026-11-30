@@ -561,7 +561,40 @@ export const getUserTradesForTicker = async (userId, ticker) => {
   }));
 };
 
-export const getUserDetailedPortfolio = async (userId) => {
+const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+export const getUserDetailedPortfolio = async (userIdOrPid) => {
+  if (!userIdOrPid) throw new Error('User ID is required');
+
+  let userId = userIdOrPid;
+  if (!isUuid(userId)) {
+    const { data: resolved, error: resErr } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('participant_id', userIdOrPid)
+      .maybeSingle();
+    if (resErr || !resolved?.id) {
+      throw new Error(`Could not resolve user UUID for "${userIdOrPid}"`);
+    }
+    userId = resolved.id;
+  }
+
+  const fetchProfileSafe = async () => {
+    const res = await supabase
+      .from('profiles')
+      .select('id, name, email, participant_id, role, cash, is_hidden_from_leaderboard, created_at')
+      .eq('id', userId)
+      .single();
+    if (res.error && res.error.message?.includes('is_hidden_from_leaderboard')) {
+      return supabase
+        .from('profiles')
+        .select('id, name, email, participant_id, role, cash, created_at')
+        .eq('id', userId)
+        .single();
+    }
+    return res;
+  };
+
   const [
     profileRes,
     holdingsRes,
@@ -573,7 +606,7 @@ export const getUserDetailedPortfolio = async (userId) => {
     mfHoldingsRes,
     tradesRes,
   ] = await Promise.all([
-    supabase.from('profiles').select('id, name, email, participant_id, role, cash, is_hidden_from_leaderboard, created_at').eq('id', userId).single(),
+    fetchProfileSafe(),
     supabase.from('holdings').select('id, ticker, quantity, avg_price').eq('user_id', userId).gt('quantity', 0),
     (async () => {
       const p = await supabase.from('stock_prices').select('ticker, current_price');

@@ -2233,10 +2233,15 @@ const AdminPage = () => {
             </span>
           </div>
           <div className="space-y-1">
-            {board.map((entry, i) => (
+            {board.map((entry, i) => {
+              const matchedUser = users.find(
+                (u) => u.id === entry.uid || u.uid === entry.uid || (entry.participantId && u.participantId === entry.participantId)
+              );
+              const resolvedUid = matchedUser?.id || matchedUser?.uid || entry.uid;
+              return (
               <div
                 key={entry.uid}
-                onClick={() => setInspectUserId(entry.uid)}
+                onClick={() => setInspectUserId(resolvedUid)}
                 className="flex items-center justify-between py-2.5 px-3 rounded-lg border border-transparent hover:border-mudra-border hover:bg-mudra-bg/60 cursor-pointer transition-all text-sm group"
               >
                 <span className="text-mudra-muted w-8 font-bold">#{i + 1}</span>
@@ -2265,7 +2270,7 @@ const AdminPage = () => {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      setInspectUserId(entry.uid);
+                      setInspectUserId(resolvedUid);
                     }}
                     className="btn-outline text-xs py-1 px-2.5 text-mudra-gold border-mudra-gold/30 group-hover:border-mudra-gold font-bold"
                   >
@@ -2273,7 +2278,8 @@ const AdminPage = () => {
                   </button>
                 </div>
               </div>
-            ))}
+                );
+              })}
           </div>
         </div>
       )}
