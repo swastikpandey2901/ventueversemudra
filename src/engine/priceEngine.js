@@ -204,30 +204,24 @@ export const godMoveToTargetPrice = async (ticker, targetPrice, durationMinutesO
     }
   }
 
-  const { error } = await supabase
-    .from('stocks')
-    .update({
-      pending_shock: cleanTarget,
-      pending_shock_at: -targetTimestamp, // Negative timestamp stores target reach deadline!
-      updated_at: new Date().toISOString(),
-    })
-    .eq('ticker', ticker);
+  const { data, error } = await supabase.rpc('admin_set_stock_target', {
+    p_ticker: ticker,
+    p_target_price: cleanTarget,
+    p_target_timestamp: targetTimestamp,
+  });
 
-  if (error) throw error;
-  return { targetPrice: cleanTarget, targetTimestamp };
+  if (error) throw new Error(error.message || 'Failed to schedule target drift');
+  return { targetPrice: cleanTarget, targetTimestamp, data };
 };
 
 // Cancel AI Target Shift
 export const godCancelTargetPrice = async (ticker) => {
-  const { error } = await supabase
-    .from('stocks')
-    .update({
-      pending_shock: null,
-      pending_shock_at: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('ticker', ticker);
+  const { error } = await supabase.rpc('admin_set_stock_target', {
+    p_ticker: ticker,
+    p_target_price: null,
+    p_target_timestamp: null,
+  });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Failed to cancel target drift');
   return true;
 };
