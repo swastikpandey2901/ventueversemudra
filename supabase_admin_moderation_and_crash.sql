@@ -295,14 +295,17 @@ BEGIN
   -- 3. Crash Commodities (Gold & Silver)
   UPDATE public.commodities
   SET
-    current_price = ROUND(GREATEST(50.0, current_price * (1.0 - ((p_commodity_drop_pct / 100.0) * (0.90 + random() * 0.20)))), 2),
-    updated_at = NOW();
+    previous_price = current_price,
+    current_price = ROUND((GREATEST(50.0, current_price * (1.0 - ((p_commodity_drop_pct / 100.0) * (0.90 + random() * 0.20)))))::NUMERIC, 2),
+    updated_at = NOW()
+  WHERE symbol IS NOT NULL;
 
   -- 4. Crash Mutual Funds NAV
   UPDATE public.mutual_funds
   SET
-    nav = ROUND(GREATEST(10.0, nav * (1.0 - ((p_fund_drop_pct / 100.0) * (0.90 + random() * 0.20)))), 2),
-    updated_at = NOW();
+    nav = ROUND((GREATEST(10.0, nav * (1.0 - ((p_fund_drop_pct / 100.0) * (0.90 + random() * 0.20)))))::NUMERIC, 3),
+    updated_at = NOW()
+  WHERE id IS NOT NULL;
 
   -- 5. Arm Slow Post-Crash Recovery Ticks in event_config
   UPDATE public.event_config
