@@ -389,6 +389,36 @@ export const adminTriggerMarketCrash = async ({
   return data;
 };
 
+// ─── ADMIN AI BULLISH MARKET BOOM ────────────────────────────────────────────
+export const adminTriggerMarketBoom = async ({
+  headline,
+  body,
+  stockGainPct = 25.0,
+  commodityGainPct = 10.0,
+  fundGainPct = 8.0,
+  durationMinutes = 0,
+}) => {
+  const cleanHeadline = String(headline || '').trim();
+  if (!cleanHeadline) {
+    throw new Error('Please provide a breaking boom news headline.');
+  }
+
+  const { data, error } = await supabase.rpc('admin_trigger_market_boom', {
+    p_headline: cleanHeadline,
+    p_body: body || 'Historic economic stimulus and surging institutional inflows ignite a broad bull rally across equities, metals, and funds.',
+    p_stock_gain_pct: Number(stockGainPct) || 25.0,
+    p_commodity_gain_pct: Number(commodityGainPct) || 10.0,
+    p_fund_gain_pct: Number(fundGainPct) || 8.0,
+    p_duration_minutes: Math.max(0, parseInt(durationMinutes, 10) || 0),
+  });
+
+  if (error) {
+    console.error('adminTriggerMarketBoom error:', error);
+    throw error;
+  }
+  return data;
+};
+
 // ─── HOLDINGS ─────────────────────────────────────────────────────────────────
 export const getUserHoldings = async (userId) => {
   const { data, error } = await supabase

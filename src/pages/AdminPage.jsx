@@ -16,6 +16,7 @@ import {
   adminToggleLeaderboardVisibility,
   adminDeleteUser,
   adminTriggerMarketCrash,
+  adminTriggerMarketBoom,
   subscribeEvent,
   adminToggleMarketPower,
   adminSetMarketEventConfig,
@@ -163,6 +164,23 @@ const AdminPage = () => {
   const [crashLoading, setCrashLoading] = useState(false);
   const [crashAiGenerating, setCrashAiGenerating] = useState(false);
   const [crashMsg, setCrashMsg] = useState('');
+
+  // AI Market Boom State
+  const [boomPreset, setBoomPreset] = useState('bull_run');
+  const [boomHeadline, setBoomHeadline] = useState(
+    'HISTORIC BULL RUN: Sovereign Stimulus & Institutional Buying Spark Pan-Market Surge'
+  );
+  const [boomBody, setBoomBody] = useState(
+    'Breaking market bulletin: Sweeping pro-growth reforms and massive foreign institutional inflows trigger aggressive accumulation across equities, bullion, and mutual funds.'
+  );
+  const [boomStockGain, setBoomStockGain] = useState(25.0);
+  const [boomCommodityGain, setBoomCommodityGain] = useState(10.0);
+  const [boomFundGain, setBoomFundGain] = useState(8.0);
+  const [boomDurationMinutes, setBoomDurationMinutes] = useState(5);
+  const [boomLoading, setBoomLoading] = useState(false);
+  const [boomAiGenerating, setBoomAiGenerating] = useState(false);
+  const [boomMsg, setBoomMsg] = useState('');
+
   const [userModerationMsg, setUserModerationMsg] = useState('');
 
   useEffect(() => {
@@ -599,6 +617,102 @@ const AdminPage = () => {
       setCrashMsg(`❌ Crash execution failed: ${err.message}`);
     } finally {
       setCrashLoading(false);
+    }
+  };
+
+  // ─── AI BULLISH MARKET BOOM CONTROLS ─────────────────────────────────────────
+  const handleSelectBoomPreset = (key) => {
+    setBoomPreset(key);
+    if (key === 'bull_run') {
+      setBoomHeadline('HISTORIC BULL RUN: Sovereign Stimulus & Institutional Buying Spark Pan-Market Surge');
+      setBoomBody('Breaking market bulletin: Sweeping pro-growth reforms and massive foreign institutional inflows trigger aggressive accumulation across equities, bullion, and mutual funds.');
+      setBoomStockGain(25);
+      setBoomCommodityGain(10);
+      setBoomFundGain(8);
+      setBoomDurationMinutes(5);
+    } else if (key === 'short_squeeze') {
+      setBoomHeadline('MEGA SHORT SQUEEZE: Panic Short-Covering Sends Broad Equities Skyrocketing');
+      setBoomBody('Forced short-covering across major index heavyweights ignites an explosive vertical rally as buyers overwhelm order books across all sectors.');
+      setBoomStockGain(50);
+      setBoomCommodityGain(15);
+      setBoomFundGain(15);
+      setBoomDurationMinutes(2);
+    } else if (key === 'mega_rally') {
+      setBoomHeadline('GOLDEN ERA BREAKOUT: Record GDP Surge & Global Capital Floods Mudra Exchange');
+      setBoomBody('Unprecedented economic expansion and sovereign wealth allocations lift valuations across every listed company, precious metal, and capital fund.');
+      setBoomStockGain(100);
+      setBoomCommodityGain(30);
+      setBoomFundGain(25);
+      setBoomDurationMinutes(10);
+    } else if (key === 'stimulus') {
+      setBoomHeadline('CENTRAL BANK RATE CUT: Surprise 150 Bps Easing Triggers Market-Wide Rally');
+      setBoomBody('Monetary authorities slash benchmark lending rates to boost corporate credit and liquidity, driving immediate buying across banking, tech, and industrial counters.');
+      setBoomStockGain(15);
+      setBoomCommodityGain(6);
+      setBoomFundGain(5);
+      setBoomDurationMinutes(0);
+    }
+  };
+
+  const handleGenerateBoomStory = async () => {
+    setBoomAiGenerating(true);
+    setBoomMsg('');
+    try {
+      const promptText = boomHeadline || 'A massive economic stimulus and record institutional buying spark a historic bull rally across all stocks and commodities.';
+      const res = await analyzeNews(
+        `Generate a breaking, high-impact bullish market rally story: "${promptText}". Output an exciting positive headline and a 2-sentence market boom summary.`
+      );
+      if (res.headline) setBoomHeadline(res.headline);
+      if (res.reasoning) setBoomBody(res.reasoning);
+      setBoomMsg('✨ AI successfully drafted breaking boom story!');
+    } catch (err) {
+      setBoomMsg(`⚠️ AI generation note: ${err.message}`);
+    } finally {
+      setBoomAiGenerating(false);
+    }
+  };
+
+  const handleTriggerBoom = async () => {
+    if (!boomHeadline.trim()) {
+      setBoomMsg('❌ Please provide a boom headline.');
+      return;
+    }
+    const mins = Math.max(0, parseInt(boomDurationMinutes, 10) || 0);
+    const modeDesc = mins > 0 ? `Gradual AI Rally over ${mins} minute(s)` : 'INSTANT Boom';
+    const confirm = window.confirm(
+      `🚀 TOTAL MARKET BOOM CONFIRMATION:\n\n` +
+      `Headline: "${boomHeadline}"\n` +
+      `Timing: ${modeDesc}\n\n` +
+      `- ALL 30 stocks will rise by ~+${boomStockGain}%\n` +
+      `- Gold & Silver will rise by ~+${boomCommodityGain}%\n` +
+      `- Mutual Funds will rise by ~+${boomFundGain}%\n\n` +
+      `Proceed with market boom?`
+    );
+    if (!confirm) return;
+
+    setBoomLoading(true);
+    setBoomMsg('');
+    try {
+      await adminTriggerMarketBoom({
+        headline: boomHeadline,
+        body: boomBody,
+        stockGainPct: boomStockGain,
+        commodityGainPct: boomCommodityGain,
+        fundGainPct: boomFundGain,
+        durationMinutes: mins,
+      });
+      setBoomMsg(
+        mins > 0
+          ? `🚀 Timed Market Boom armed! All 30 stocks will rally +${boomStockGain}% smoothly over ${mins} minute(s).`
+          : `🚀 Instant Market Boom executed! All 30 stocks, metals, and funds surged.`
+      );
+      subscribeStocks(setStocks);
+      getCommodities().then(setAdminCommodities);
+      getMutualFunds().then(setAdminFunds);
+    } catch (err) {
+      setBoomMsg(`❌ Boom execution failed: ${err.message}`);
+    } finally {
+      setBoomLoading(false);
     }
   };
 
@@ -1475,6 +1589,225 @@ const AdminPage = () => {
               >
                 <span>{crashMsg.startsWith('💥') ? '🚀' : 'ℹ️'}</span>
                 <span>{crashMsg}</span>
+              </div>
+            )}
+          </div>
+
+          {/* 2b. 🚀 AI MARKET BOOM (BULLISH RALLY & RECOVERY ENGINE) */}
+          <div className="card border-emerald-500/50 bg-gradient-to-br from-emerald-950/35 via-mudra-card to-teal-950/20 space-y-4 shadow-xl shadow-emerald-950/30">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/30 pb-3">
+              <div>
+                <h2 className="font-black text-emerald-400 text-lg flex items-center gap-2">
+                  <span>🚀</span> AI MARKET BOOM (BULLISH RALLY)
+                  <span className="text-[10px] font-mono bg-emerald-600/30 text-emerald-200 border border-emerald-500/50 px-2 py-0.5 rounded uppercase">
+                    God Rally Tool
+                  </span>
+                </h2>
+                <p className="text-xs text-mudra-muted mt-0.5">
+                  Lifts all 30 equities, gold, silver, and mutual funds — either instantly or smoothly over your chosen time duration.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-mudra-muted mr-1">Presets:</span>
+                {[
+                  { id: 'bull_run', label: '🚀 Bull Run (+25%)' },
+                  { id: 'short_squeeze', label: '⚡ Short Squeeze (+50%)' },
+                  { id: 'mega_rally', label: '🌟 Mega Rally (+100%)' },
+                  { id: 'stimulus', label: '🏛️ Stimulus (+15%)' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectBoomPreset(p.id)}
+                    className={`text-xs px-2.5 py-1 rounded-lg font-semibold transition-all ${
+                      boomPreset === p.id
+                        ? 'bg-emerald-600 text-white shadow-lg font-bold shadow-emerald-600/30'
+                        : 'bg-mudra-bg border border-mudra-border text-mudra-muted hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              {/* Left 2 Cols: Headline & Story */}
+              <div className="md:col-span-2 space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                      <span>📢</span> Breaking Boom News Headline
+                    </label>
+                    <button
+                      type="button"
+                      disabled={boomAiGenerating}
+                      onClick={handleGenerateBoomStory}
+                      className="text-xs text-mudra-gold hover:text-amber-300 font-bold flex items-center gap-1 bg-mudra-gold/10 hover:bg-mudra-gold/20 px-2 py-0.5 rounded border border-mudra-gold/30 transition-all"
+                    >
+                      {boomAiGenerating ? '🤖 AI Writing...' : '🤖 Ask AI to Write Boom Story'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="input font-semibold text-sm text-emerald-200 border-emerald-500/40 focus:border-emerald-400 bg-black/50"
+                    placeholder="e.g. HISTORIC BULL RUN: Sovereign Stimulus Ignites Broad Market Rally..."
+                    value={boomHeadline}
+                    onChange={(e) => setBoomHeadline(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-mudra-muted block mb-1">
+                    Detailed Economic Dispatch / Broadcast Body
+                  </label>
+                  <textarea
+                    rows={2}
+                    className="input text-xs text-mudra-muted border-emerald-500/30 bg-black/40 resize-none"
+                    placeholder="Bullish economic narrative explaining the market-wide surge..."
+                    value={boomBody}
+                    onChange={(e) => setBoomBody(e.target.value)}
+                  />
+                </div>
+
+                {/* Timing / Duration Selector */}
+                <div className="bg-black/35 border border-emerald-500/30 rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-emerald-300">⏱️ Rally Timing / Duration</span>
+                    <span className="text-[11px] font-mono text-mudra-gold">
+                      {Number(boomDurationMinutes) > 0
+                        ? `Gradual lift over ${boomDurationMinutes} min(s)`
+                        : '⚡ Instant Surge'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 items-center">
+                    {[
+                      { mins: 0, label: '⚡ Instant' },
+                      { mins: 2, label: '2 min' },
+                      { mins: 5, label: '5 min' },
+                      { mins: 10, label: '10 min' },
+                      { mins: 15, label: '15 min' },
+                      { mins: 30, label: '30 min' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.mins}
+                        type="button"
+                        onClick={() => setBoomDurationMinutes(opt.mins)}
+                        className={`text-xs px-2.5 py-1 rounded-lg font-semibold border transition-all ${
+                          Number(boomDurationMinutes) === opt.mins
+                            ? 'bg-emerald-500 text-black border-emerald-400 font-bold'
+                            : 'bg-mudra-bg border-mudra-border text-mudra-muted hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-1 ml-auto">
+                      <input
+                        type="number"
+                        min="0"
+                        max="240"
+                        value={boomDurationMinutes}
+                        onChange={(e) => setBoomDurationMinutes(Math.max(0, Number(e.target.value) || 0))}
+                        className="input w-16 text-xs font-mono py-1 px-2 text-center"
+                      />
+                      <span className="text-[11px] text-mudra-muted">mins</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Col: Rally Calibration Sliders */}
+              <div className="space-y-3 bg-black/40 border border-emerald-500/30 rounded-xl p-3.5">
+                <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center justify-between border-b border-mudra-border/50 pb-1.5">
+                  <span>📈 Rally Calibration</span>
+                  <span className="text-[10px] text-emerald-400 font-mono">Synchronized Surge</span>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Equities (All 30 Stocks):</span>
+                      <span className="text-emerald-400 font-bold">+{boomStockGain}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="5"
+                      max="200"
+                      step="1"
+                      value={boomStockGain}
+                      onChange={(e) => setBoomStockGain(Number(e.target.value))}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Commodities (Gold & Silver):</span>
+                      <span className="text-amber-400 font-bold">+{boomCommodityGain}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="2"
+                      max="100"
+                      step="1"
+                      value={boomCommodityGain}
+                      onChange={(e) => setBoomCommodityGain(Number(e.target.value))}
+                      className="w-full accent-amber-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-mono mb-1">
+                      <span className="text-mudra-muted">Mutual Funds (NAV):</span>
+                      <span className="text-teal-300 font-bold">+{boomFundGain}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="2"
+                      max="100"
+                      step="1"
+                      value={boomFundGain}
+                      onChange={(e) => setBoomFundGain(Number(e.target.value))}
+                      className="w-full accent-teal-400 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-emerald-500/30">
+              <div className="text-xs text-mudra-muted flex items-center gap-2">
+                <span className="text-emerald-400 font-bold">🚀 Rally Mode:</span>
+                <span>
+                  {Number(boomDurationMinutes) > 0
+                    ? `Smoothly rallies all 30 stocks over ${boomDurationMinutes} min(s) and posts breaking bullish news.`
+                    : 'Instantly surges all 30 stocks, gold, silver, and funds and posts breaking bullish news.'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={boomLoading}
+                onClick={handleTriggerBoom}
+                className="w-full sm:w-auto px-6 py-2.5 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-xl shadow-emerald-950/80 border border-emerald-400/50 rounded-lg transition-all"
+              >
+                <span>🚀</span>
+                <span>{boomLoading ? 'Executing Market Boom...' : 'TRIGGER TOTAL MARKET BOOM 📈'}</span>
+              </button>
+            </div>
+
+            {boomMsg && (
+              <div
+                className={`text-xs rounded-xl p-3 font-semibold flex items-center gap-2 ${
+                  boomMsg.startsWith('🚀') || boomMsg.startsWith('✨')
+                    ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
+                    : 'text-red-300 bg-red-950/60 border border-red-500/40'
+                }`}
+              >
+                <span>{boomMsg.startsWith('🚀') ? '📈' : 'ℹ️'}</span>
+                <span>{boomMsg}</span>
               </div>
             )}
           </div>
