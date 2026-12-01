@@ -14,6 +14,8 @@ import {
   adminUpdateUserCash,
   adminResetUserPortfolio,
   adminToggleLeaderboardVisibility,
+  adminToggleForceLoss,
+  adminGetForceLossIds,
   adminDeleteUser,
   adminTriggerMarketCrash,
   adminTriggerMarketBoom,
@@ -182,6 +184,7 @@ const AdminPage = () => {
   const [boomMsg, setBoomMsg] = useState('');
 
   const [userModerationMsg, setUserModerationMsg] = useState('');
+  const [forceLossIds, setForceLossIds] = useState(() => new Set());
 
   useEffect(() => {
     const u1 = subscribeStocks(setStocks);
@@ -198,6 +201,7 @@ const AdminPage = () => {
       if (typeof cfg.autoSchedule === 'boolean') setAutoSchedule(cfg.autoSchedule);
     });
     getAllUsers().then(setUsers);
+    adminGetForceLossIds().then((ids) => setForceLossIds(new Set(ids || [])));
     getCommodities().then(setAdminCommodities);
     getMutualFunds().then(setAdminFunds);
     supabase.from('savings').select('*, profiles(name)').then(({ data }) => {
@@ -749,6 +753,26 @@ const AdminPage = () => {
       setUsers(updated);
     } catch (err) {
       setUserModerationMsg(`❌ ${err.message}`);
+    }
+  };
+
+  const handleToggleForceLossDirect = async (targetUid, label) => {
+    const isCurrentlyOn = forceLossIds.has(targetUid);
+    const next = !isCurrentlyOn;
+    const msg = next
+      ? `Enable FORCE LOSS for ${label}?\n\nAll buy & sell trades they execute will result in a loss to normalize the market.`
+      : `Turn OFF Force Loss for ${label}?`;
+    if (!window.confirm(msg)) return;
+    try {
+      await adminToggleForceLoss(targetUid, next);
+      setForceLossIds((prev) => {
+        const copy = new Set(prev);
+        if (next) copy.add(targetUid);
+        else copy.delete(targetUid);
+        return copy;
+      });
+    } catch (err) {
+      alert(`❌ ${err.message}`);
     }
   };
 
@@ -2808,11 +2832,26 @@ const AdminPage = () => {
                   </div>
                   <div className="text-xs text-mudra-muted font-mono">{entry.participantId || '—'}</div>
                 </div>
-                <div className="text-right flex items-center gap-3">
+                <div className="text-right flex items-center gap-2 flex-wrap justify-end">
                   <span className="font-mono font-bold text-white flex items-center gap-0.5 text-sm">
                     <MudraIcon className="w-3.5 h-3.5" />
                     {(entry.totalValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                   </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleForceLossDirect(resolvedUid, `${entry.name} (${entry.participantId || resolvedUid})`);
+                    }}
+                    className={`text-xs py-1 px-2.5 rounded-lg border font-bold transition-all ${
+                      forceLossIds.has(resolvedUid)
+                        ? 'bg-red-600/30 border-red-400 text-red-200 hover:bg-red-600/45'
+                        : 'border-rose-500/30 text-rose-300 hover:bg-rose-950/50'
+                    }`}
+                    title="Force all trades by this ID to result in a loss"
+                  >
+                    {forceLossIds.has(resolvedUid) ? '🔴 Loss ON' : '📉 Hit Loss'}
+                  </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();

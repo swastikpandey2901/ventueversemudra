@@ -339,6 +339,21 @@ export const adminToggleLeaderboardVisibility = async (userId, hide) => {
   return data;
 };
 
+export const adminToggleForceLoss = async (userId, forceLoss) => {
+  const { data, error } = await supabase.rpc('admin_toggle_force_loss', {
+    p_user_id: userId,
+    p_force_loss: Boolean(forceLoss),
+  });
+  if (error) throw error;
+  return data;
+};
+
+export const adminGetForceLossIds = async () => {
+  const { data, error } = await supabase.rpc('admin_get_force_loss_ids');
+  if (error || !Array.isArray(data)) return [];
+  return data;
+};
+
 export const adminDeleteUser = async (userId) => {
   const { data, error } = await supabase.rpc('admin_delete_user', {
     p_user_id: userId,
@@ -617,10 +632,10 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
   const fetchProfileSafe = async () => {
     const res = await supabase
       .from('profiles')
-      .select('id, name, email, participant_id, role, cash, is_hidden_from_leaderboard, created_at')
+      .select('id, name, email, participant_id, role, cash, is_hidden_from_leaderboard, force_loss, created_at')
       .eq('id', userId)
       .single();
-    if (res.error && res.error.message?.includes('is_hidden_from_leaderboard')) {
+    if (res.error && (res.error.message?.includes('is_hidden_from_leaderboard') || res.error.message?.includes('force_loss'))) {
       return supabase
         .from('profiles')
         .select('id, name, email, participant_id, role, cash, created_at')
@@ -785,6 +800,7 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
       participantId: profile.participant_id,
       role: profile.role,
       isHiddenFromLeaderboard: Boolean(profile.is_hidden_from_leaderboard),
+      forceLoss: Boolean(profile.force_loss),
       createdAt: profile.created_at,
     },
     valuation: {
