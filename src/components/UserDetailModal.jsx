@@ -173,10 +173,10 @@ const UserDetailModal = ({ userId, onClose }) => {
     }
   };
 
-  const handleToggleForceLoss = async () => {
-    const next = !profile.forceLoss;
+  const handleToggleForceLoss = async (nextState) => {
+    const next = typeof nextState === 'boolean' ? nextState : !profile.forceLoss;
     const msg = next
-      ? `Enable FORCE LOSS (Normalize Mode) for ${profile.name} (${profile.participantId})?\n\nEvery buy & sell trade they execute will result in a loss until you turn this off.`
+      ? `Enable FORCE LOSS (Normalize Mode) for ${profile.name} (${profile.participantId})?\n\nEvery buy & sell trade they execute will result in a loss until you turn this OFF.`
       : `Turn OFF Force Loss Mode for ${profile.name} (${profile.participantId})?`;
     if (!window.confirm(msg)) return;
 
@@ -184,7 +184,12 @@ const UserDetailModal = ({ userId, onClose }) => {
     setFundMsg('');
     try {
       await adminToggleForceLoss(targetUserId, next);
-      setFundMsg(next ? '📉 Force Loss Mode ENABLED — all trades will incur loss.' : '✅ Force Loss Mode disabled — normal trading restored.');
+      setData((prev) =>
+        prev
+          ? { ...prev, profile: { ...(prev.profile || {}), forceLoss: next } }
+          : prev
+      );
+      setFundMsg(next ? '🔴 Force Loss Mode is ON — all trades will incur loss.' : '✅ Force Loss Mode is OFF — normal trading restored.');
       await reloadData();
     } catch (err) {
       setFundMsg(`❌ ${err.message}`);
@@ -453,20 +458,33 @@ const UserDetailModal = ({ userId, onClose }) => {
                       : '🙈 Hide from Public Leaderboard'}
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={fundActionLoading}
-                    onClick={handleToggleForceLoss}
-                    className={`btn-outline text-xs px-3.5 py-1.5 font-bold flex items-center gap-1.5 rounded-lg ${
-                      profile.forceLoss
-                        ? 'bg-red-600/25 border-red-400 text-red-200 hover:bg-red-600/40'
-                        : 'border-rose-500/50 text-rose-300 hover:bg-rose-500/20'
-                    }`}
-                  >
-                    {profile.forceLoss
-                      ? '🔴 Force Loss ON (Click to Turn OFF)'
-                      : '📉 Set Force Loss (Normalize)'}
-                  </button>
+                  <div className="flex items-center gap-1.5 bg-mudra-bg border border-mudra-border rounded-lg px-2.5 py-1">
+                    <span className="text-xs font-bold text-white mr-1">📉 Force Loss:</span>
+                    <button
+                      type="button"
+                      disabled={fundActionLoading || Boolean(profile.forceLoss)}
+                      onClick={() => handleToggleForceLoss(true)}
+                      className={`text-xs px-2.5 py-1 rounded font-bold border transition-all ${
+                        profile.forceLoss
+                          ? 'bg-red-600 text-white border-red-400 shadow'
+                          : 'bg-mudra-card text-mudra-muted border-mudra-border hover:text-white'
+                      }`}
+                    >
+                      🔴 ON
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fundActionLoading || !profile.forceLoss}
+                      onClick={() => handleToggleForceLoss(false)}
+                      className={`text-xs px-2.5 py-1 rounded font-bold border transition-all ${
+                        !profile.forceLoss
+                          ? 'bg-emerald-600 text-white border-emerald-400 shadow'
+                          : 'bg-mudra-card text-mudra-muted border-mudra-border hover:text-white'
+                      }`}
+                    >
+                      ✅ OFF
+                    </button>
+                  </div>
 
                   <button
                     type="button"

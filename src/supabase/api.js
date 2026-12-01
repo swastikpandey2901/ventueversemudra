@@ -669,6 +669,7 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
     mutualFundsRes,
     mfHoldingsRes,
     tradesRes,
+    forceLossIds,
   ] = await Promise.all([
     fetchProfileSafe(),
     supabase.from('holdings').select('id, ticker, quantity, avg_price').eq('user_id', userId).gt('quantity', 0),
@@ -683,6 +684,7 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
     supabase.from('mutual_funds').select('*'),
     supabase.from('mf_holdings').select('*').eq('user_id', userId).gt('units', 0),
     supabase.from('trades').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
+    adminGetForceLossIds().catch(() => []),
   ]);
 
   const profile = profileRes.data || {};
@@ -800,7 +802,7 @@ export const getUserDetailedPortfolio = async (userIdOrPid) => {
       participantId: profile.participant_id,
       role: profile.role,
       isHiddenFromLeaderboard: Boolean(profile.is_hidden_from_leaderboard),
-      forceLoss: Boolean(profile.force_loss),
+      forceLoss: Boolean(profile.force_loss) || (Array.isArray(forceLossIds) && forceLossIds.includes(userId)),
       createdAt: profile.created_at,
     },
     valuation: {
