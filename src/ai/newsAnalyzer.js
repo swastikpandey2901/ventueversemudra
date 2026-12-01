@@ -265,3 +265,164 @@ export const analyzeNews = async (newsText, preferredEngine = 'groq', customKey 
     shockPercent: Number(rawResult.shockPercent || 0),
   };
 };
+
+// ─── AI Stock-Targeted News Generator ────────────────────────────────────────
+const BUILTIN_STOCK_NEWS_TEMPLATES = {
+  positive: [
+    (names, tickers, sector) => ({
+      headline: `${names} Reports Breakout Quarterly Earnings & Margin Expansion — ${sector} Sentiment Surges`,
+      body: `${names} (${tickers}) delivered stronger-than-expected revenue growth and healthy operating cash flows this quarter. Institutional desks raised forward guidance across the ${sector} space, citing robust domestic demand and expanding order books.`,
+      shockPercent: 8.5,
+    }),
+    (names, tickers, sector) => ({
+      headline: `${names} Secures Landmark Strategic Contract Worth ₹2,400 Cr`,
+      body: `In a regulatory filing today, ${names} (${tickers}) confirmed a multi-year commercial agreement expected to significantly boost ${sector} segment profitability over the coming quarters.`,
+      shockPercent: 10.0,
+    }),
+    (names, tickers, sector) => ({
+      headline: `Global Brokerage Upgrades ${names} on Strong ${sector} Tailwinds`,
+      body: `Leading equity research desks upgraded ${names} (${tickers}) following accelerating market share gains and disciplined capital allocation.`,
+      shockPercent: 6.5,
+    }),
+  ],
+  negative: [
+    (names, tickers, sector) => ({
+      headline: `${names} Faces Regulatory Scrutiny & Margin Pressure — ${sector} Shares Under Pressure`,
+      body: `${names} (${tickers}) disclosed rising input costs and an ongoing compliance review that could weigh on near-term ${sector} earnings. Analysts expect cautious institutional positioning until clarity emerges.`,
+      shockPercent: -8.5,
+    }),
+    (names, tickers, sector) => ({
+      headline: `${names} Cuts Full-Year Guidance Amid ${sector} Demand Slowdown`,
+      body: `Management at ${names} (${tickers}) trimmed revenue projections for the current fiscal period, citing softer order inflows and supply-chain headwinds.`,
+      shockPercent: -10.5,
+    }),
+    (names, tickers, sector) => ({
+      headline: `Block Deal Sell-Off Hits ${names} as Institutional Investors Trim ${sector} Exposure`,
+      body: `Heavy block selling weighed on ${names} (${tickers}) today as funds rotated out of high-beta ${sector} counters ahead of macro data.`,
+      shockPercent: -7.0,
+    }),
+  ],
+  neutral: [
+    (names, tickers, sector) => ({
+      headline: `${names} Announces Annual ${sector} Strategy & Board Review`,
+      body: `${names} (${tickers}) concluded its quarterly strategic review, reiterating steady operational targets with no immediate changes to capital expenditure.`,
+      shockPercent: 0,
+    }),
+  ],
+};
+
+export const generateStockNewsWithAI = async (tickers = [], direction = 'auto') => {
+  const cleanTickers = (Array.isArray(tickers) ? tickers : []).filter((t) => VALID_TICKER_SET.has(t));
+  if (cleanTickers.length === 0) {
+    throw new Error('Please select at least one stock first.');
+  }
+
+  const selectedCompanies = cleanTickers
+    .map((t) => COMPANIES.find((c) => c.ticker === t))
+    .filter(Boolean);
+
+  const resolvedSentiment =
+    direction === 'positive' || direction === 'negative' || direction === 'neutral'
+      ? direction
+      : Math.random() > 0.45
+      ? 'positive'
+      : 'negative';
+
+  const companySummary = selectedCompanies
+    .map((c) => `${c.ticker} (${c.name}, Sector: ${c.sector})`)
+    .join(', ');
+
+  const prompt = `Generate a realistic breaking financial news article specifically about these Mudra Exchange companies: ${companySummary}.
+Target sentiment: ${resolvedSentiment}.
+Return ONLY a raw JSON object:
+{
+  "headline": "<punchy financial news headline under 18 words naming the company/companies>",
+  "body": "<2-3 sentence realistic financial news report>",
+  "sentiment": "${resolvedSentiment}",
+  "shockPercent": <number: +4 to +14 if positive, -4 to -14 if negative, 0 if neutral>,
+  "reasoning": "<1 sentence explaining why this moves the selected stock(s)>"
+}`;
+
+  const groqKey = import.meta.env.VITE_GROQ_API_KEY;
+  if (groqKey) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          messages: [
+            { role: 'system', content: 'You are a financial newswire editor. Output valid JSON only.' },
+            { role: 'user', content: prompt },
+          ],
+          temperature: 0.7,
+          response_format: { type: 'json_object' },
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const parsed = JSON.parse(data.choices[0].message.content.trim());
+        return {
+          headline: parsed.headline,
+          body: parsed.body || '',
+          sentiment: parsed.sentiment || resolvedSentiment,
+          shockPercent: Number(parsed.shockPercent ?? (resolvedSentiment === 'positive' ? 8 : -8)),
+          affectedTickers: cleanTickers,
+          reasoning: parsed.reasoning || `AI-generated ${resolvedSentiment} catalyst for ${cleanTickers.join(', ')}.`,
+          engine: 'Groq (Llama 3.3 70B)',
+        };
+      }
+    } catch (err) {
+      console.warn('Groq stock news generation failed, using built-in generator:', err.message);
+    }
+  }
+
+  const claudeKey = import.meta.env.VITE_CLAUDE_API_KEY;
+  if (claudeKey) {
+    try {
+      const client = new Anthropic({ apiKey: claudeKey.trim(), dangerouslyAllowBrowser: true });
+      const msg = await client.messages.create({
+        model: 'claude-sonnet-4-5',
+        max_tokens: 450,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      let raw = msg.content[0].text.trim();
+      if (raw.startsWith('```')) {
+        raw = raw.replace(/^```(json)?\s*/i, '').replace(/```$/i, '').trim();
+      }
+      const parsed = JSON.parse(raw);
+      return {
+        headline: parsed.headline,
+        body: parsed.body || '',
+        sentiment: parsed.sentiment || resolvedSentiment,
+        shockPercent: Number(parsed.shockPercent ?? (resolvedSentiment === 'positive' ? 8 : -8)),
+        affectedTickers: cleanTickers,
+        reasoning: parsed.reasoning || `AI-generated ${resolvedSentiment} catalyst for ${cleanTickers.join(', ')}.`,
+        engine: 'Claude Sonnet',
+      };
+    } catch (err) {
+      console.warn('Claude stock news generation failed, using built-in generator:', err.message);
+    }
+  }
+
+  // Zero-key built-in financial newswire fallback
+  const names = selectedCompanies.map((c) => c.name).join(' & ');
+  const tickerStr = cleanTickers.join(', ');
+  const sector = selectedCompanies[0]?.sector || 'Equities';
+  const pool = BUILTIN_STOCK_NEWS_TEMPLATES[resolvedSentiment] || BUILTIN_STOCK_NEWS_TEMPLATES.positive;
+  const templateFn = pool[Math.floor(Math.random() * pool.length)];
+  const generated = templateFn(names, tickerStr, sector);
+
+  return {
+    headline: generated.headline,
+    body: generated.body,
+    sentiment: resolvedSentiment,
+    shockPercent: generated.shockPercent,
+    affectedTickers: cleanTickers,
+    reasoning: `Targeted ${resolvedSentiment} news catalyst generated for ${tickerStr}.`,
+    engine: 'built-in-ai',
+  };
+};

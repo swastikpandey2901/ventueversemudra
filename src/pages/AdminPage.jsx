@@ -20,7 +20,7 @@ import {
   adminToggleMarketPower,
   adminSetMarketEventConfig,
 } from '../supabase/api';
-import { analyzeNews } from '../ai/newsAnalyzer';
+import { analyzeNews, generateStockNewsWithAI } from '../ai/newsAnalyzer';
 import {
   runPriceCycle,
   seedStocks,
@@ -105,6 +105,8 @@ const AdminPage = () => {
   const [newsSectorFilter, setNewsSectorFilter] = useState('ALL');
   const [aiResult, setAiResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiStockDirection, setAiStockDirection] = useState('auto');
+  const [aiStockGenerating, setAiStockGenerating] = useState(false);
   const [newsPublishing, setNewsPublishing] = useState(false);
   const [newsMsg, setNewsMsg] = useState('');
   const [adminNewsList, setAdminNewsList] = useState([]);
@@ -373,6 +375,57 @@ const AdminPage = () => {
       setNewsMsg(`❌ ${err.message}`);
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  // AI Generate News for Selected Stock(s) (and optionally publish immediately)
+  const handleGenerateForSelectedStocks = async (autoPublish = false) => {
+    if (selectedTickers.length === 0) {
+      return setNewsMsg('❌ Please select at least one stock first.');
+    }
+    setAiStockGenerating(true);
+    setNewsMsg('');
+    try {
+      const gen = await generateStockNewsWithAI(selectedTickers, aiStockDirection);
+      setAiResult(gen);
+      setNewsHeadline(gen.headline || '');
+      setNewsBody(gen.body || '');
+      setSentiment(gen.sentiment || 'neutral');
+      setShockPercent(Number(gen.shockPercent || 0));
+
+      if (autoPublish) {
+        const finalShock = Number(gen.shockPercent) || 0;
+        const shockAt = Date.now() + 5 * 60 * 1000;
+        await publishNews({
+          headline: gen.headline,
+          body: gen.body || '',
+          tickers: selectedTickers,
+          sentiment: gen.sentiment || 'neutral',
+          shockPercent: finalShock,
+          aiReasoning: gen.reasoning || `AI news targeting ${selectedTickers.join(', ')}`,
+          appliedAt: shockAt,
+          engine: gen.engine || 'built-in-ai',
+        });
+        if (finalShock !== 0) {
+          await scheduleNewsShock(selectedTickers, finalShock);
+        }
+        setNewsMsg(
+          `✅ AI generated & published news for [${selectedTickers.join(', ')}]! Market shock: ${finalShock > 0 ? '+' : ''}${finalShock}% in 5 mins.`
+        );
+        setNewsText('');
+        setNewsHeadline('');
+        setNewsBody('');
+        setSelectedTickers([]);
+        setShockPercent(0);
+        setSentiment('neutral');
+        setAiResult(null);
+      } else {
+        setNewsMsg(`✨ AI drafted news for [${selectedTickers.join(', ')}]! Review below and click Publish.`);
+      }
+    } catch (err) {
+      setNewsMsg(`❌ ${err.message}`);
+    } finally {
+      setAiStockGenerating(false);
     }
   };
 
@@ -1852,6 +1905,54 @@ const AdminPage = () => {
                       </button>
                     );
                   })}
+                </div>
+
+                {/* AI Generate News for Selected Stock(s) */}
+                <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-indigo-950/40 to-amber-950/20 border border-mudra-gold/30 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-mudra-gold flex items-center gap-1.5">
+                      <span>🤖</span> AI News for Selected Stock(s)
+                    </span>
+                    <div className="flex gap-1">
+                      {[
+                        { id: 'auto', label: '🎲 Auto' },
+                        { id: 'positive', label: '📈 Bullish' },
+                        { id: 'negative', label: '📉 Bearish' },
+                        { id: 'neutral', label: '⚖️ Neutral' },
+                      ].map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setAiStockDirection(d.id)}
+                          className={`text-[10px] px-2 py-1 rounded-md border font-semibold transition-all ${
+                            aiStockDirection === d.id
+                              ? 'bg-mudra-gold text-black border-mudra-gold font-bold'
+                              : 'bg-mudra-bg border-mudra-border text-mudra-muted hover:text-white'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={aiStockGenerating || selectedTickers.length === 0}
+                      onClick={() => handleGenerateForSelectedStocks(false)}
+                      className="btn-outline py-2 text-xs font-bold border-mudra-accent/50 text-mudra-accent hover:bg-mudra-accent/15 disabled:opacity-40"
+                    >
+                      {aiStockGenerating ? '⏳ Generating...' : `✨ AI Draft (${selectedTickers.length} selected)`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={aiStockGenerating || selectedTickers.length === 0}
+                      onClick={() => handleGenerateForSelectedStocks(true)}
+                      className="btn-primary py-2 text-xs font-bold disabled:opacity-40"
+                    >
+                      {aiStockGenerating ? '⏳ Publishing...' : '⚡ AI Generate & Publish Now'}
+                    </button>
+                  </div>
                 </div>
               </div>
 
