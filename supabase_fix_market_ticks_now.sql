@@ -374,9 +374,11 @@ BEGIN
 
   SELECT COALESCE(ARRAY_AGG(ticker), '{}'::TEXT[]) INTO v_all_tickers FROM public.stocks;
 
-  INSERT INTO public.news (headline, body, tickers, sentiment, shock_percent, ai_reasoning, engine, status, applied_at, created_at)
-  VALUES (p_headline, p_body, v_all_tickers, 'negative', -ABS(p_stock_drop_pct), 'Admin triggered Black Swan market crash across all equities, commodities, and funds.', 'ai_crash', 'applied', v_now_ms, NOW())
-  RETURNING id INTO v_news_id;
+  IF NULLIF(TRIM(COALESCE(p_headline, '')), '') IS NOT NULL THEN
+    INSERT INTO public.news (headline, body, tickers, sentiment, shock_percent, ai_reasoning, engine, status, applied_at, created_at)
+    VALUES (p_headline, COALESCE(p_body, ''), v_all_tickers, 'negative', -ABS(p_stock_drop_pct), 'Admin triggered Black Swan market crash across all equities, commodities, and funds.', 'ai_crash', 'applied', v_now_ms, NOW())
+    RETURNING id INTO v_news_id;
+  END IF;
 
   v_time_str := TO_CHAR(NOW(), 'HH12:MI am');
 

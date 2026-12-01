@@ -361,21 +361,18 @@ export const adminDeleteUser = async (userId) => {
 
 // ─── ADMIN AI BLACK SWAN MARKET CRASH ─────────────────────────────────────────
 export const adminTriggerMarketCrash = async ({
-  headline,
-  body,
+  headline = '',
+  body = '',
   stockDropPct = 15.0,
   commodityDropPct = 8.0,
   fundDropPct = 6.0,
   recoveryTicks = 20,
 }) => {
   const cleanHeadline = String(headline || '').trim();
-  if (!cleanHeadline) {
-    throw new Error('Please provide a breaking crash news headline.');
-  }
 
   const { data, error } = await supabase.rpc('admin_trigger_market_crash', {
     p_headline: cleanHeadline,
-    p_body: body || 'Emergency economic broadcast: mass institutional sell-offs trigger an aggressive market-wide correction.',
+    p_body: cleanHeadline ? (body || 'Emergency economic broadcast: mass institutional sell-offs trigger an aggressive market-wide correction.') : '',
     p_stock_drop_pct: Number(stockDropPct) || 15.0,
     p_commodity_drop_pct: Number(commodityDropPct) || 8.0,
     p_fund_drop_pct: Number(fundDropPct) || 6.0,
@@ -391,21 +388,18 @@ export const adminTriggerMarketCrash = async ({
 
 // ─── ADMIN AI BULLISH MARKET BOOM ────────────────────────────────────────────
 export const adminTriggerMarketBoom = async ({
-  headline,
-  body,
+  headline = '',
+  body = '',
   stockGainPct = 25.0,
   commodityGainPct = 10.0,
   fundGainPct = 8.0,
   durationMinutes = 0,
 }) => {
   const cleanHeadline = String(headline || '').trim();
-  if (!cleanHeadline) {
-    throw new Error('Please provide a breaking boom news headline.');
-  }
 
   const { data, error } = await supabase.rpc('admin_trigger_market_boom', {
     p_headline: cleanHeadline,
-    p_body: body || 'Historic economic stimulus and surging institutional inflows ignite a broad bull rally across equities, metals, and funds.',
+    p_body: cleanHeadline ? (body || 'Historic economic stimulus and surging institutional inflows ignite a broad bull rally across equities, metals, and funds.') : '',
     p_stock_gain_pct: Number(stockGainPct) || 25.0,
     p_commodity_gain_pct: Number(commodityGainPct) || 10.0,
     p_fund_gain_pct: Number(fundGainPct) || 8.0,

@@ -582,18 +582,15 @@ const AdminPage = () => {
   };
 
   const handleTriggerCrash = async () => {
-    if (!crashHeadline.trim()) {
-      setCrashMsg('❌ Please provide a crash headline.');
-      return;
-    }
+    const cleanHeadline = crashHeadline.trim();
     const confirm = window.confirm(
       `💥 TOTAL MARKET CRASH WARNING:\n\n` +
-      `Headline: "${crashHeadline}"\n\n` +
+      `Headline: ${cleanHeadline ? `"${cleanHeadline}"` : '(Silent — No News Post)'}\n\n` +
       `Are you sure you want to trigger this Black Swan event?\n` +
       `- ALL 30 stocks will drop by ~${crashStockDrop}%\n` +
       `- Gold & Silver will drop by ~${crashCommodityDrop}%\n` +
       `- Mutual Funds will drop by ~${crashFundDrop}%\n` +
-      `- V-shaped gradual recovery will take ~${Math.round((crashRecoveryTicks * 30) / 60)} minutes (${crashRecoveryTicks} cycles)\n\n` +
+      `- V-shaped gradual recovery will take ~${Math.round((crashRecoveryTicks * 10) / 60)} minutes (${crashRecoveryTicks} cycles)\n\n` +
       `Proceed with market plunge?`
     );
     if (!confirm) return;
@@ -673,15 +670,12 @@ const AdminPage = () => {
   };
 
   const handleTriggerBoom = async () => {
-    if (!boomHeadline.trim()) {
-      setBoomMsg('❌ Please provide a boom headline.');
-      return;
-    }
+    const cleanHeadline = boomHeadline.trim();
     const mins = Math.max(0, parseInt(boomDurationMinutes, 10) || 0);
     const modeDesc = mins > 0 ? `Gradual AI Rally over ${mins} minute(s)` : 'INSTANT Boom';
     const confirm = window.confirm(
       `🚀 TOTAL MARKET BOOM CONFIRMATION:\n\n` +
-      `Headline: "${boomHeadline}"\n` +
+      `Headline: ${cleanHeadline ? `"${cleanHeadline}"` : '(Silent — No News Post)'}\n` +
       `Timing: ${modeDesc}\n\n` +
       `- ALL 30 stocks will rise by ~+${boomStockGain}%\n` +
       `- Gold & Silver will rise by ~+${boomCommodityGain}%\n` +
