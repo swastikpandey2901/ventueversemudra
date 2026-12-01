@@ -1388,7 +1388,7 @@ const AdminPage = () => {
                     <input
                       type="range"
                       min="5"
-                      max="40"
+                      max="95"
                       step="1"
                       value={crashStockDrop}
                       onChange={(e) => setCrashStockDrop(Number(e.target.value))}
@@ -1404,7 +1404,7 @@ const AdminPage = () => {
                     <input
                       type="range"
                       min="2"
-                      max="30"
+                      max="85"
                       step="1"
                       value={crashCommodityDrop}
                       onChange={(e) => setCrashCommodityDrop(Number(e.target.value))}
@@ -1420,7 +1420,7 @@ const AdminPage = () => {
                     <input
                       type="range"
                       min="2"
-                      max="25"
+                      max="85"
                       step="1"
                       value={crashFundDrop}
                       onChange={(e) => setCrashFundDrop(Number(e.target.value))}
@@ -1431,12 +1431,12 @@ const AdminPage = () => {
                   <div>
                     <div className="flex justify-between font-mono mb-1">
                       <span className="text-mudra-muted">V-Recovery Pace:</span>
-                      <span className="text-emerald-400 font-bold">{crashRecoveryTicks} ticks (~{Math.round((crashRecoveryTicks * 30) / 60)} min)</span>
+                      <span className="text-emerald-400 font-bold">{crashRecoveryTicks} ticks (~{Math.round((crashRecoveryTicks * 10) / 60)} min)</span>
                     </div>
                     <input
                       type="range"
                       min="10"
-                      max="40"
+                      max="80"
                       step="5"
                       value={crashRecoveryTicks}
                       onChange={(e) => setCrashRecoveryTicks(Number(e.target.value))}
