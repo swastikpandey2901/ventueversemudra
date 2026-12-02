@@ -182,8 +182,8 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
   const isSellDisabled = type === 'sell' && (maxSellQty === 0 || validQty > maxSellQty);
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="card w-full max-w-md animate-fadeIn space-y-4">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto animate-fadeIn space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-2 border-b border-mudra-border/60">
           <div>
