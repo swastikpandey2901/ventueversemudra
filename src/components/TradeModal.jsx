@@ -9,6 +9,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
   const [type, setType] = useState(defaultType);
   const [quantity, setQuantity] = useState(1);
   const [holdingQty, setHoldingQty] = useState(0);
+  const [holdingAvgPrice, setHoldingAvgPrice] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -33,6 +34,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
       getUserHoldings(currentUserId).then((holdings) => {
         const item = holdings.find((h) => h.ticker === stock.ticker);
         setUserHolding(item ? Number(item.quantity) : 0);
+        setHoldingAvgPrice(item ? Number(item.avgPrice || item.avg_price || 0) : 0);
       });
 
       const active = getUserLimits(currentUserId)[stock.ticker];
@@ -61,6 +63,10 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
 
   const validQty = Math.max(0, Math.floor(Number(quantity) || 0));
   const totalCost = validQty * currentPrice;
+  const rawProfit = type === 'sell' && holdingAvgPrice > 0 ? (currentPrice - holdingAvgPrice) * validQty : 0;
+  const taxableProfit = Math.max(0, rawProfit);
+  const estSellTax = type === 'sell' ? parseFloat((taxableProfit * 0.03).toFixed(2)) : 0;
+  const netSellProceeds = Math.max(0, totalCost - estSellTax);
 
   // Quick Action: Buy Max
   const handleBuyMax = () => {
@@ -535,10 +541,20 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
                   🪙{totalCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                 </span>
               </div>
+              {holdingAvgPrice > 0 && (
+                <div className="flex justify-between text-mudra-muted">
+                  <span>Est. Profit (Avg Buy: 🪙{holdingAvgPrice.toFixed(2)})</span>
+                  <span className={`font-mono font-semibold ${rawProfit >= 0 ? 'text-mudra-green' : 'text-mudra-red'}`}>
+                    {rawProfit >= 0 ? '+' : '-'}🪙{Math.abs(rawProfit).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-rose-400">
-                <span>Sell Tax (3%)</span>
+                <span>Profit Tax (3% on Profit)</span>
                 <span className="font-mono font-semibold">
-                  -🪙{(totalCost * 0.03).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {estSellTax > 0
+                    ? `-🪙${estSellTax.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+                    : '🪙0.00 (No Profit)'}
                 </span>
               </div>
             </>
@@ -554,7 +570,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
               }`}
             >
               <MudraIcon className="w-4 h-4" />
-              {(type === 'sell' ? totalCost * 0.97 : totalCost).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+              {(type === 'sell' ? netSellProceeds : totalCost).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
             </span>
           </div>
 

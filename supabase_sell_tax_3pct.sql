@@ -24,6 +24,7 @@ DECLARE
   v_clean_qty INT;
   v_exec_price NUMERIC;
   v_gross_value NUMERIC;
+  v_profit NUMERIC := 0.0;
   v_tax NUMERIC := 0.0;
   v_total_value NUMERIC;
   v_new_cash NUMERIC;
@@ -168,7 +169,8 @@ BEGIN
     END IF;
 
     v_gross_value := ROUND((v_clean_qty * v_exec_price)::NUMERIC, 2);
-    v_tax := ROUND((v_gross_value * 0.03)::NUMERIC, 2);
+    v_profit := GREATEST(0, (v_exec_price - COALESCE(v_holding.avg_price, v_exec_price)) * v_clean_qty);
+    v_tax := ROUND((v_profit * 0.03)::NUMERIC, 2);
     v_total_value := GREATEST(0, v_gross_value - v_tax);
 
     v_new_cash := v_profile.cash + v_total_value;
@@ -198,6 +200,7 @@ BEGIN
     'quantity', v_clean_qty,
     'price', v_exec_price,
     'gross_value', v_gross_value,
+    'profit', ROUND(v_profit::NUMERIC, 2),
     'tax', v_tax,
     'total_value', v_total_value,
     'new_cash', v_new_cash,
