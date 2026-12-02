@@ -151,8 +151,11 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
       }
 
       const execPrice = tradeResult?.price || stock.currentPrice;
+      const taxPaid = Number(tradeResult?.tax || 0);
       setSuccess(
-        `${type === 'buy' ? '✅ Successfully Bought' : '✅ Successfully Sold'} ${cleanQty} share${cleanQty > 1 ? 's' : ''} of ${stock.ticker} @ 🪙${Number(execPrice).toLocaleString('en-IN')}`
+        `${type === 'buy' ? '✅ Successfully Bought' : '✅ Successfully Sold'} ${cleanQty} share${cleanQty > 1 ? 's' : ''} of ${stock.ticker} @ 🪙${Number(execPrice).toLocaleString('en-IN')}${
+          type === 'sell' && taxPaid > 0 ? ` (3% Tax: -🪙${taxPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })})` : ''
+        }`
       );
       await refreshUserData();
       if (typeof window !== 'undefined') {
@@ -524,10 +527,26 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
             <span>Order Quantity</span>
             <span className="font-mono text-white font-bold">{validQty.toLocaleString('en-IN')} shares</span>
           </div>
+          {type === 'sell' && (
+            <>
+              <div className="flex justify-between text-mudra-muted">
+                <span>Gross Sale Value</span>
+                <span className="font-mono text-white">
+                  🪙{totalCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="flex justify-between text-rose-400">
+                <span>Sell Tax (3%)</span>
+                <span className="font-mono font-semibold">
+                  -🪙{(totalCost * 0.03).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </>
+          )}
           <div className="border-t border-mudra-border/60 my-1" />
           <div className="flex justify-between items-center text-sm font-semibold">
             <span className="text-mudra-muted">
-              Total {type === 'buy' ? 'Investment' : 'Proceeds'}
+              {type === 'buy' ? 'Total Investment' : 'Net Cash Credited'}
             </span>
             <span
               className={`font-mono text-base flex items-center gap-1 font-bold ${
@@ -535,7 +554,7 @@ const TradeModal = ({ stock, onClose, defaultType = 'buy' }) => {
               }`}
             >
               <MudraIcon className="w-4 h-4" />
-              {totalCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+              {(type === 'sell' ? totalCost * 0.97 : totalCost).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
             </span>
           </div>
 
