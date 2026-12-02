@@ -15,6 +15,7 @@ const sentimentConfig = {
 const NewsPage = () => {
   const navigate = useNavigate();
   const { userData } = useAuth();
+  const isAdmin = userData?.role === 'admin';
   const [newsList, setNewsList] = useState([]);
   const [filter, setFilter] = useState('all'); // all | positive | negative | neutral
   const [loading, setLoading] = useState(true);
@@ -86,27 +87,29 @@ const NewsPage = () => {
           </p>
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex gap-2 self-start sm:self-auto overflow-x-auto pb-1">
-          {[
-            { id: 'all', label: 'All News' },
-            { id: 'positive', label: '📈 Bullish' },
-            { id: 'negative', label: '📉 Bearish' },
-            { id: 'neutral', label: '⚖️ Neutral' },
-          ].map((pill) => (
-            <button
-              key={pill.id}
-              onClick={() => setFilter(pill.id)}
-              className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all whitespace-nowrap ${
-                filter === pill.id
-                  ? 'bg-mudra-accent text-white font-bold'
-                  : 'bg-mudra-card border border-mudra-border text-mudra-muted hover:text-white'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
+        {/* Filter Pills (Admin only — students don't see sentiment hints) */}
+        {isAdmin && (
+          <div className="flex gap-2 self-start sm:self-auto overflow-x-auto pb-1">
+            {[
+              { id: 'all', label: 'All News' },
+              { id: 'positive', label: '📈 Bullish' },
+              { id: 'negative', label: '📉 Bearish' },
+              { id: 'neutral', label: '⚖️ Neutral' },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                onClick={() => setFilter(pill.id)}
+                className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all whitespace-nowrap ${
+                  filter === pill.id
+                    ? 'bg-mudra-accent text-white font-bold'
+                    : 'bg-mudra-card border border-mudra-border text-mudra-muted hover:text-white'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Optional feedback banner */}
@@ -149,14 +152,20 @@ const NewsPage = () => {
             return (
               <div
                 key={news.id}
-                className={`card border ${cfg.bg} hover:border-opacity-60 transition-all`}
+                className={`card border ${isAdmin ? cfg.bg : 'border-mudra-border/60'} hover:border-opacity-60 transition-all`}
               >
                 {/* Meta Header */}
                 <div className="flex items-start justify-between gap-4 mb-3">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-xs font-bold ${cfg.color} flex items-center gap-1`}>
-                      {cfg.icon} {cfg.label}
-                    </span>
+                    {isAdmin ? (
+                      <span className={`text-xs font-bold ${cfg.color} flex items-center gap-1`}>
+                        {cfg.icon} {cfg.label}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-mudra-muted flex items-center gap-1">
+                        📰 Market Wire
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -189,8 +198,8 @@ const NewsPage = () => {
                   <p className="text-mudra-text/90 text-sm leading-relaxed mb-4">{news.body}</p>
                 )}
 
-                {/* Affected Stocks with Quick Trade Links (Strictly 30 Mudra Equities) */}
-                {(() => {
+                {/* Affected Stocks (Admin only — hidden from students for realistic trading) */}
+                {isAdmin && (() => {
                   const validTickers = (news.tickers || []).filter((t) => VALID_TICKER_SET.has(t));
                   if (validTickers.length === 0) return null;
                   return (
