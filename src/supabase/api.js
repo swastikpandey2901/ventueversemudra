@@ -348,6 +348,14 @@ export const adminToggleForceLoss = async (userId, forceLoss) => {
   return data;
 };
 
+export const adminDelistStock = async (ticker) => {
+  const { data, error } = await supabase.rpc('admin_delist_stock', {
+    p_ticker: String(ticker || '').trim().toUpperCase(),
+  });
+  if (error) throw error;
+  return data;
+};
+
 export const adminGetForceLossIds = async () => {
   const { data, error } = await supabase.rpc('admin_get_force_loss_ids');
   if (error || !Array.isArray(data)) return [];

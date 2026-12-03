@@ -19,6 +19,7 @@ import {
   adminDeleteUser,
   adminTriggerMarketCrash,
   adminTriggerMarketBoom,
+  adminDelistStock,
   subscribeEvent,
   adminToggleMarketPower,
   adminSetMarketEventConfig,
@@ -756,6 +757,28 @@ const AdminPage = () => {
     }
   };
 
+  const handleDelistStock = async (ticker, stockName = '') => {
+    const label = stockName ? `${ticker} (${stockName})` : ticker;
+    const ok = window.confirm(
+      `🗑️ DELIST STOCK WARNING:\n\nAre you sure you want to permanently delist ${label}?\n\n• Open student holdings will be settled at current price.\n• The stock will be removed from the Market & Price Engine.`
+    );
+    if (!ok) return;
+
+    try {
+      const res = await adminDelistStock(ticker);
+      if (overrideTicker === ticker) {
+        setOverrideTicker('');
+        setOverridePrice('');
+      }
+      setStocks((prev) => prev.filter((s) => s.ticker !== ticker));
+      setOverrideMsg(
+        `🗑️ Delisted ${ticker}! Settled ${res?.settled_holders || 0} holder(s) @ 🪙${Number(res?.settled_price || 0).toFixed(2)}.`
+      );
+    } catch (err) {
+      alert(`❌ Delist failed: ${err.message}`);
+    }
+  };
+
   const handleToggleForceLossDirect = async (targetUid, label) => {
     const isCurrentlyOn = forceLossIds.has(targetUid);
     const next = !isCurrentlyOn;
@@ -1332,19 +1355,34 @@ const AdminPage = () => {
                   </div>
                 )}
 
-                <button
-                  onClick={handleOverridePrice}
-                  disabled={!overrideTicker || !overridePrice}
-                  className={`w-full py-2.5 font-bold text-sm shadow-md rounded-lg transition-all ${
-                    priceSetMode === 'direct'
-                      ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/20'
-                      : 'bg-mudra-accent hover:bg-purple-600 text-white shadow-purple-500/20'
-                  }`}
-                >
-                  {priceSetMode === 'direct'
-                    ? '⚡ Set Price Instantly 🔱'
-                    : '🤖 Shift Market to This Price (AI Drift) 📈'}
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleOverridePrice}
+                    disabled={!overrideTicker || !overridePrice}
+                    className={`flex-1 py-2.5 font-bold text-sm shadow-md rounded-lg transition-all ${
+                      priceSetMode === 'direct'
+                        ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/20'
+                        : 'bg-mudra-accent hover:bg-purple-600 text-white shadow-purple-500/20'
+                    }`}
+                  >
+                    {priceSetMode === 'direct'
+                      ? '⚡ Set Price Instantly 🔱'
+                      : '🤖 Shift Market to This Price (AI Drift) 📈'}
+                  </button>
+                  {overrideTicker && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const st = stocks.find((s) => s.ticker === overrideTicker);
+                        handleDelistStock(overrideTicker, st?.name);
+                      }}
+                      className="px-3 py-2.5 rounded-lg text-xs font-bold border border-red-500/50 text-red-300 bg-red-950/40 hover:bg-red-900/60 transition-all shrink-0"
+                      title={`Delist ${overrideTicker} from the market`}
+                    >
+                      🗑️ Delist
+                    </button>
+                  )}
+                </div>
 
                 {overrideMsg && (
                   <div
@@ -1995,6 +2033,14 @@ const AdminPage = () => {
                           title="Override this stock's price"
                         >
                           ⚡ Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelistStock(s.ticker, s.name)}
+                          className="text-[10px] px-1.5 py-0.5 rounded border border-red-500/40 text-red-400 hover:bg-red-950/60 font-bold"
+                          title={`Delist ${s.ticker}`}
+                        >
+                          🗑️ Delist
                         </button>
                       </div>
                     </div>
