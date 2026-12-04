@@ -185,6 +185,7 @@ const AdminPage = () => {
   const [boomMsg, setBoomMsg] = useState('');
 
   const [userModerationMsg, setUserModerationMsg] = useState('');
+  const [leaderboardSearch, setLeaderboardSearch] = useState('');
   const [forceLossIds, setForceLossIds] = useState(() => new Set());
 
   useEffect(() => {
@@ -2839,17 +2840,48 @@ const AdminPage = () => {
       {/* ── LEADERBOARD ── */}
       {activeTab === 'board' && (
         <div className="card">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="font-bold text-white text-lg">🏆 Live Leaderboard ({board.length})</h2>
               <p className="text-xs text-mudra-muted">Click any player to inspect portfolio and calibrate funds</p>
             </div>
-            <span className="text-xs font-mono text-mudra-gold bg-mudra-gold/10 border border-mudra-gold/30 px-2.5 py-1 rounded-lg">
-              Admin Inspection Active
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={leaderboardSearch}
+                  onChange={(e) => setLeaderboardSearch(e.target.value)}
+                  placeholder="🔍 Search ID (e.g. MUDRA004) or name..."
+                  className="input text-xs py-1.5 px-3 w-64 font-mono"
+                />
+                {leaderboardSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-mudra-muted hover:text-white text-xs font-bold"
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-mudra-gold bg-mudra-gold/10 border border-mudra-gold/30 px-2.5 py-1 rounded-lg">
+                Admin Inspection Active
+              </span>
+            </div>
           </div>
           <div className="space-y-1">
-            {board.map((entry, i) => {
+            {board
+              .map((entry, idx) => ({ entry, rank: idx + 1 }))
+              .filter(({ entry }) => {
+                const q = leaderboardSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  (entry.participantId || '').toLowerCase().includes(q) ||
+                  (entry.name || '').toLowerCase().includes(q)
+                );
+              })
+              .map(({ entry, rank }) => {
               const matchedUser = users.find(
                 (u) => u.id === entry.uid || u.uid === entry.uid || (entry.participantId && u.participantId === entry.participantId)
               );
@@ -2860,7 +2892,7 @@ const AdminPage = () => {
                 onClick={() => setInspectUserId(resolvedUid)}
                 className="flex items-center justify-between py-2.5 px-3 rounded-lg border border-transparent hover:border-mudra-border hover:bg-mudra-bg/60 cursor-pointer transition-all text-sm group"
               >
-                <span className="text-mudra-muted w-8 font-bold">#{i + 1}</span>
+                <span className="text-mudra-muted w-8 font-bold">#{rank}</span>
                 <div className="flex-1 min-w-0 pr-2">
                   <div className="text-white font-semibold flex items-center gap-2">
                     <span className="truncate">{entry.name}</span>
