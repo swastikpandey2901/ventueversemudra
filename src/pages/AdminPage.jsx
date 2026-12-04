@@ -957,6 +957,44 @@ const AdminPage = () => {
               >
                 {powerToggling ? '...' : isMasterOn ? '🛑 Turn OFF' : '▶️ Turn ON'}
               </button>
+              {isMasterOn && !isOpen && (
+                <button
+                  type="button"
+                  disabled={powerToggling}
+                  onClick={async () => {
+                    setPowerToggling(true);
+                    try {
+                      const res = await adminSetMarketEventConfig({
+                        isActive: true,
+                        isPaused: false,
+                        startDate: eventConfig?.startDate || null,
+                        endDate: eventConfig?.endDate || null,
+                        autoSchedule: false,
+                        closeStartTime: eventConfig?.closeStartTime || null,
+                        closeEndTime: eventConfig?.closeEndTime || null,
+                      });
+                      setAutoSchedule(false);
+                      if (res) {
+                        setEventConfig((prev) => ({
+                          ...(prev || {}),
+                          isActive: true,
+                          isPaused: false,
+                          autoSchedule: false,
+                          isOpen: res.is_open,
+                        }));
+                      }
+                    } catch (err) {
+                      alert(`❌ ${err.message}`);
+                    } finally {
+                      setPowerToggling(false);
+                    }
+                  }}
+                  className="text-xs px-3 py-1.5 rounded-lg font-bold bg-emerald-600/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-600/40 transition-all"
+                  title="Disable auto-schedule and open the market immediately"
+                >
+                  🔓 Open Now
+                </button>
+              )}
               <button
                 type="button"
                 onClick={async () => {
@@ -3170,7 +3208,9 @@ const AdminPage = () => {
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[11px] text-mudra-muted block mb-1">Close From</label>
+                    <label className="text-[11px] text-mudra-muted block mb-1">
+                      Close From {closeStartTime ? `(${new Date(`2000-01-01T${closeStartTime}`).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+                    </label>
                     <input
                       type="time"
                       className="input text-xs"
@@ -3179,7 +3219,9 @@ const AdminPage = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-mudra-muted block mb-1">Reopen At</label>
+                    <label className="text-[11px] text-mudra-muted block mb-1">
+                      Reopen At {closeEndTime ? `(${new Date(`2000-01-01T${closeEndTime}`).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+                    </label>
                     <input
                       type="time"
                       className="input text-xs"
