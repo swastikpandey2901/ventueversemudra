@@ -11,7 +11,7 @@ export const loginWithMudraCredentials = async (identifier, password) => {
     throw new Error('Access Denied. Invalid registration ID or passcode.');
   }
 
-  const { email, password: cleanPassword, name, participantId, role, cash } = verified;
+  const { email, password: cleanPassword, name, participantId, directAuth } = verified;
 
   // 1. Try Signing In
   const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
@@ -22,6 +22,11 @@ export const loginWithMudraCredentials = async (identifier, password) => {
   if (signInData?.user) {
     // Profile is managed securely by database triggers
     return signInData.user;
+  }
+
+  // Admins must exist in Supabase Auth already; never auto-signup admins from client
+  if (directAuth) {
+    throw new Error(signInError?.message || 'Access Denied. Invalid admin credentials.');
   }
 
   // 2. If Sign In failed because user is not yet created in Supabase Auth, auto-provision

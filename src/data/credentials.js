@@ -5,23 +5,17 @@ export const ADMIN_CREDENTIALS = {
   adarshgod: {
     username: 'adarshgod',
     name: 'Adarsh (God Admin)',
-    passHash: 'a6362e2fbebd8143097c64397e9f57189c461e4fccd5c808bd1d59893022cd65',
     role: 'admin',
-    cash: 99900000000,
   },
   swastikgod: {
     username: 'swastikgod',
     name: 'Swastik (God Admin)',
-    passHash: 'ccb944e03530507038f35f983bd61d66e4f01064017d74623a1f7d829ca62bbc',
     role: 'admin',
-    cash: 99900000000,
   },
   harshagodess: {
     username: 'harshagodess',
     name: 'Harsha (God Admin)',
-    passHash: 'ba89cf31abe0f60cfde13961600754928f9d560618d5f682a290a1e98a1ec0f2',
     role: 'admin',
-    cash: 99900000000,
   },
 };
 
@@ -300,22 +294,19 @@ export const verifyCredentials = async (identifier, password) => {
   const rawPass = password.trim();
   const inputHash = await sha256(rawPass);
 
-  // Check Admin
+  // Admin accounts authenticate strictly against Supabase Auth (no client-side password hash)
   if (ADMIN_CREDENTIALS[rawId]) {
     const admin = ADMIN_CREDENTIALS[rawId];
-    if (admin.passHash === inputHash) {
-      return {
-        type: 'admin',
-        username: admin.username,
-        name: admin.name,
-        email: `${admin.username}@mudra.internal`,
-        password: rawPass,
-        participantId: admin.username,
-        role: 'admin',
-        cash: admin.cash,
-      };
-    }
-    return null;
+    return {
+      type: 'admin',
+      directAuth: true,
+      username: admin.username,
+      name: admin.name,
+      email: `${admin.username}@mudra.internal`,
+      password: rawPass,
+      participantId: admin.username,
+      role: 'admin',
+    };
   }
 
   // Check Participant (e.g. MUDRA001 or mudra001 or 001)
